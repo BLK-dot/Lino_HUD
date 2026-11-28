@@ -15,7 +15,7 @@ data class WebSearchResult(
 object AssistantTools {
     private val spanish = Locale.forLanguageTag("es-ES")
     private val percentagePattern = Regex(
-        """(?i)(\\d+(?:[.,]\\d+)?)\\s*%\\s*(?:de|del)\\s*(\\d+(?:[.,]\\d+)?)"""
+        """(?i)(\d+(?:[.,]\d+)?)\s*%\s*(?:de|del)\s*(\d+(?:[.,]\d+)?)"""
     )
 
     fun deterministicAnswer(prompt: String): String? {

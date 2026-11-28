@@ -1,15 +1,19 @@
 package com.blkdot.linohud
 
+import android.app.AppOpsManager
+import android.app.usage.UsageStatsManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Process
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,10 +29,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,15 +46,25 @@ private val Panel = Color(0xFF111B2A)
 private val Accent = Color(0xFF42C8F5)
 private val Muted = Color(0xFF91A4B8)
 private val PrimaryText = Color(0xFFEAF4FC)
+private val FavoriteColor = Color(0xFFFFD166)
 
 private data class AppEntry(
     val label: String,
-    val packageName: String
+    val packageName: String,
+    val usageMillis: Long = 0L
 )
+
+private enum class AppSection(val title: String) {
+    FAVORITES("FAVORITAS"),
+    MOST_USED("MÁS USADAS"),
+    ALL("TODAS")
+}
 
 class MainActivity : ComponentActivity() {
 
-    private val installedApps = androidx.compose.runtime.mutableStateOf<List<AppEntry>>(emptyList())
+    private val installedApps = mutableStateOf<List<AppEntry>>(emptyList())
+    private val favoritePackages = mutableStateOf<Set<String>>(emptySet())
+    private val hasUsageAccess = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,7 +73,11 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 LinoHudScreen(
                     apps = installedApps.value,
+                    favorites = favoritePackages.value,
+                    hasUsageAccess = hasUsageAccess.value,
                     onOpenApp = ::openApp,
+                    onToggleFavorite = ::toggleFavorite,
+                    onRequestUsageAccess = ::openUsageAccessSettings,
                     onEmergencyExit = ::openHomeSettings
                 )
             }
@@ -72,6 +91,28 @@ class MainActivity : ComponentActivity() {
 
     @Suppress("DEPRECATION")
     private fun refreshApps() {
+        val prefs = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE)
+        favoritePackages.value = prefs.getStringSet("favorite_packages", emptySet())
+            ?.toSet() ?: emptySet()
+
+        val appOps = getSystemService(APP_OPS_SERVICE) as AppOpsManager
+        hasUsageAccess.value = appOps.checkOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS,
+            Process.myUid(),
+            packageName
+        ) == AppOpsManager.MODE_ALLOWED
+
+        val usageByPackage = if (hasUsageAccess.value) {
+            val now = System.currentTimeMillis()
+            val usageManager = getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
+            usageManager.queryAndAggregateUsageStats(
+                now - 30L * 24L * 60L * 60L * 1000L,
+                now
+            ).mapValues { it.value.totalTimeInForeground }
+        } else {
+            emptyMap()
+        }
+
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         installedApps.value = packageManager
             .queryIntentActivities(launcherIntent, PackageManager.MATCH_ALL)
@@ -80,16 +121,36 @@ class MainActivity : ComponentActivity() {
                 if (packageName == this.packageName) return@mapNotNull null
                 AppEntry(
                     label = resolveInfo.loadLabel(packageManager).toString(),
-                    packageName = packageName
+                    packageName = packageName,
+                    usageMillis = usageByPackage[packageName] ?: 0L
                 )
             }
             .distinctBy { it.packageName }
             .sortedBy { it.label.lowercase() }
     }
 
+    private fun toggleFavorite(packageName: String) {
+        val updated = favoritePackages.value.toMutableSet().apply {
+            if (!add(packageName)) remove(packageName)
+        }
+        favoritePackages.value = updated
+        getSharedPreferences("lino_hud_preferences", MODE_PRIVATE)
+            .edit()
+            .putStringSet("favorite_packages", updated)
+            .apply()
+    }
+
     private fun openApp(packageName: String) {
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: return
         runCatching { startActivity(launchIntent) }
+    }
+
+    private fun openUsageAccessSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
     }
 
     private fun openHomeSettings() {
@@ -104,9 +165,20 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun LinoHudScreen(
     apps: List<AppEntry>,
+    favorites: Set<String>,
+    hasUsageAccess: Boolean,
     onOpenApp: (String) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onRequestUsageAccess: () -> Unit,
     onEmergencyExit: () -> Unit
 ) {
+    val selectedSection = remember { mutableStateOf(AppSection.FAVORITES) }
+    val favoriteApps = apps.filter { it.packageName in favorites }
+        .sortedBy { it.label.lowercase() }
+    val mostUsedApps = apps.filter { it.usageMillis > 0L }
+        .sortedByDescending { it.usageMillis }
+        .take(10)
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Background
@@ -176,10 +248,44 @@ private fun LinoHudScreen(
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = "Seleccione una aplicación para abrirla.",
+                    text = "Sus aplicaciones, organizadas a su manera.",
                     color = Muted,
                     fontSize = 13.sp
                 )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                AppSection.values().forEach { section ->
+                    val selected = selectedSection.value == section
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(
+                                if (selected) Color(0xFF17364A) else Panel,
+                                RoundedCornerShape(10.dp)
+                            )
+                            .clickable { selectedSection.value = section }
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = section.title,
+                            color = if (selected) Accent else Muted,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.4.sp
+                        )
+                    }
+                }
+            }
+
+            val visibleApps = when (selectedSection.value) {
+                AppSection.FAVORITES -> favoriteApps
+                AppSection.MOST_USED -> mostUsedApps
+                AppSection.ALL -> apps
             }
 
             Row(
@@ -188,22 +294,61 @@ private fun LinoHudScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "APLICACIONES",
+                    text = when (selectedSection.value) {
+                        AppSection.FAVORITES -> "ACCESO RÁPIDO"
+                        AppSection.MOST_USED -> "USO EN LOS ÚLTIMOS 30 DÍAS"
+                        AppSection.ALL -> "LISTADO ALFABÉTICO"
+                    },
                     color = Accent,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp
+                    letterSpacing = 1.2.sp
                 )
                 Text(
-                    text = apps.size.toString() + " disponibles",
+                    text = when (selectedSection.value) {
+                        AppSection.FAVORITES -> "${favoriteApps.size} guardadas"
+                        AppSection.MOST_USED -> if (hasUsageAccess) "${mostUsedApps.size} aplicaciones" else "Sin permiso"
+                        AppSection.ALL -> "${apps.size} disponibles"
+                    },
                     color = Muted,
-                    fontSize = 11.sp
+                    fontSize = 10.sp
                 )
             }
 
-            if (apps.isEmpty()) {
+            if (selectedSection.value == AppSection.MOST_USED && !hasUsageAccess) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Panel, RoundedCornerShape(14.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Active el acceso a las estadísticas de uso",
+                        color = PrimaryText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Android necesita este permiso especial para que Lino pueda ordenar las aplicaciones por tiempo de uso. Los datos se consultan en el propio dispositivo.",
+                        color = Muted,
+                        fontSize = 12.sp
+                    )
+                    Button(
+                        onClick = onRequestUsageAccess,
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("ACTIVAR ESTADÍSTICAS", color = Background, fontSize = 11.sp)
+                    }
+                }
+            } else if (visibleApps.isEmpty()) {
                 Text(
-                    text = "No se han encontrado aplicaciones disponibles.",
+                    text = when (selectedSection.value) {
+                        AppSection.FAVORITES -> "Todavía no tiene favoritas. Pulse la estrella de cualquier aplicación para añadirla aquí."
+                        AppSection.MOST_USED -> "Aún no hay datos de uso disponibles. Vuelva a consultar esta sección después de utilizar sus aplicaciones."
+                        AppSection.ALL -> "No se han encontrado aplicaciones disponibles."
+                    },
                     color = Muted,
                     fontSize = 13.sp
                 )
@@ -212,8 +357,14 @@ private fun LinoHudScreen(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(apps, key = { it.packageName }) { app ->
-                        AppRow(app = app, onClick = { onOpenApp(app.packageName) })
+                    items(visibleApps, key = { it.packageName }) { app ->
+                        AppRow(
+                            app = app,
+                            isFavorite = app.packageName in favorites,
+                            showUsage = selectedSection.value == AppSection.MOST_USED,
+                            onClick = { onOpenApp(app.packageName) },
+                            onToggleFavorite = { onToggleFavorite(app.packageName) }
+                        )
                     }
                 }
             }
@@ -232,14 +383,17 @@ private fun LinoHudScreen(
 @Composable
 private fun AppRow(
     app: AppEntry,
-    onClick: () -> Unit
+    isFavorite: Boolean,
+    showUsage: Boolean,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(Panel, RoundedCornerShape(13.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 13.dp),
+            .padding(start = 15.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
@@ -247,7 +401,7 @@ private fun AppRow(
             color = Color(0xFF1B3448),
             shape = RoundedCornerShape(11.dp)
         ) {
-            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+            Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = app.label.take(1).uppercase(),
                     color = Accent,
@@ -257,13 +411,35 @@ private fun AppRow(
             }
         }
         Spacer(modifier = Modifier.width(13.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = app.label,
+                color = PrimaryText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            if (showUsage) {
+                Text(
+                    text = formatUsage(app.usageMillis),
+                    color = Muted,
+                    fontSize = 10.sp
+                )
+            }
+        }
         Text(
-            text = app.label,
-            color = PrimaryText,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium
+            text = if (isFavorite) "★" else "☆",
+            modifier = Modifier
+                .clickable(onClick = onToggleFavorite)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            color = if (isFavorite) FavoriteColor else Muted,
+            fontSize = 22.sp
         )
-        Spacer(modifier = Modifier.weight(1f))
-        Text(text = "ABRIR  ›", color = Accent, fontSize = 10.sp)
     }
+}
+
+private fun formatUsage(millis: Long): String {
+    val totalMinutes = millis / 60_000L
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    return if (hours > 0L) "${hours} h ${minutes} min de uso" else "${minutes} min de uso"
 }

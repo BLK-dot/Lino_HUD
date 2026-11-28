@@ -36,17 +36,18 @@ class DuckDuckGoSearch {
         }
 
     private fun unwrapRedirect(raw: String): String {
-        if (raw.startsWith("http://") || raw.startsWith("https://")) {
+        val absolute = if (raw.startsWith("//")) "https:$raw" else raw
+        if (absolute.startsWith("http://") || absolute.startsWith("https://")) {
             val marker = "uddg="
-            val index = raw.indexOf(marker)
+            val index = absolute.indexOf(marker)
             if (index >= 0) {
-                val encoded = raw.substring(index + marker.length).substringBefore('&')
+                val encoded = absolute.substring(index + marker.length).substringBefore('&')
                 return runCatching {
                     URLDecoder.decode(encoded, StandardCharsets.UTF_8.name())
-                }.getOrDefault(raw)
+                }.getOrDefault(absolute)
             }
-            return raw
+            return absolute
         }
-        return if (raw.startsWith("//")) "https:$raw" else raw
+        return ""
     }
 }

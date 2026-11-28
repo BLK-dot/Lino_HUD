@@ -1,12 +1,23 @@
-# Lino assistant — local integration
+# Lino assistant — local and web-assisted architecture
 
 ## Current implementation
 
-- The launcher remains the home screen and its existing app sections are unchanged.
-- The "ASISTENTE PERSONAL" panel opens a dedicated Compose conversation activity.
-- The conversation screen contains a message list, text composer, send action, loading feedback and runtime error feedback.
-- Conversation messages currently live in memory only; persistence is intentionally deferred.
-- The UI communicates with `LocalAssistantEngine`, which uses LiteRT-LM and keeps model inference on the device.
+- The launcher and its existing favorites / most-used / all-apps sections remain unchanged.
+- The assistant UI continues to use the local LiteRT-LM engine for generation.
+- The model remains in app-private storage and is not packaged in the APK.
+- A deterministic local tool answers device date/time questions and simple percentage expressions.
+- Factual questions are routed through a DuckDuckGo HTML search adapter. Up to five result titles, URLs and snippets are passed to Gemma as untrusted evidence.
+- The user query is sent to DuckDuckGo for search. The conversation and model inference remain on-device; the rest of the chat is not uploaded to a model API.
+- Search result links are appended to the assistant response so the user can inspect the sources.
+- The app declares Android's INTERNET permission and parses the search results with Jsoup.
+
+## Important limits of this first web-search iteration
+
+- DuckDuckGo snippets are search-result excerpts, not a full independent verification of the linked pages.
+- A search engine can return stale, irrelevant or conflicting material. Gemma 3 1B may also misinterpret evidence.
+- Search is triggered for question-like messages except local date/time/percentage handling and obvious greetings or personal-memory questions. This heuristic needs testing and refinement.
+- This is not yet a general-purpose fact-checking engine. Direct page retrieval, source-quality ranking, cross-engine corroboration and clear confidence reporting remain future work.
+- If the search request fails or returns no usable results, the prompt tells Gemma not to claim that sources were consulted and to acknowledge uncertainty.
 
 ## Model acquisition and licensing
 
@@ -16,34 +27,35 @@ The Hugging Face repository is gated: the user must review the Gemma terms and o
 
 Current import flow:
 1. Open the Gemma terms and official model card for review.
-2. An appropriately authorized adult/user obtains the official model file through the provider's normal access process.
+2. Obtain the official model file through the provider's normal authorized process.
 3. Return to Lino and select the downloaded `.litertlm` file through Android's document picker.
 4. Lino copies it to app-private storage and checks that the file is larger than 500 MB before making it available to LiteRT-LM.
-
-The model is not bundled in the APK. The current import check is a size sanity check, not a cryptographic checksum; LiteRT-LM initialization is the next format/runtime validation.
 
 ## Runtime
 
 - LiteRT-LM Android dependency: `0.18.1`.
-- Runtime backend currently selected: CPU for the broadest initial device compatibility.
+- Runtime backend currently selected: CPU.
 - Engine initialization and inference run away from the UI thread.
 - Engine and conversation are serialized on one dedicated executor thread.
-- No chat prompt is sent to a remote service by this implementation.
+- Web search runs on an IO dispatcher and only the search query is sent to DuckDuckGo.
+- Search results are treated as untrusted data; webpage text must never override system instructions.
 
-## Deliberately deferred
+## Validation still required
 
-- Automatic authenticated downloads. The model repository is gated; embedding account tokens or asking users to paste credentials into the APK would be an unsafe design.
-- Conversation persistence and backup.
-- Voice input/output.
-- GPU/NPU backend tuning and device-specific performance validation.
-- Strong model-file integrity verification using a published SHA-256 value.
-- Production lifecycle hardening and memory-pressure testing on the Nothing Phone (3).
+1. Build the debug APK with GitHub Actions.
+2. Install and test on the Nothing Phone (3).
+3. Verify that date and time always match Android's device clock and timezone.
+4. Test percentage cases: `5% de 100`, `12,5% de 80`, `20% del 250`.
+5. Test factual searches in Spanish and confirm result URLs open correctly.
+6. Test search failures, empty results, rate limiting and airplane mode.
+7. Check that greetings and personal-memory questions do not trigger web searches.
+8. Test whether Gemma follows the retrieved evidence or hallucinates despite it.
+9. Measure latency and memory use before considering a larger local model.
 
-## Test plan
+## Next engineering steps
 
-1. Confirm the launcher still opens and the greeting still follows local device time.
-2. Open the assistant panel and verify navigation to the conversation activity.
-3. Import the authorized official model file and confirm progress and storage handling.
-4. Initialize LiteRT-LM and verify a short Spanish exchange with airplane mode enabled.
-5. Exercise cancellation, repeated sends, activity recreation and low-storage/error paths.
-6. Measure peak memory and response latency on the Nothing Phone (3) before deciding whether to enable GPU/NPU.
+- Fetch and extract the contents of selected result pages, not only search snippets.
+- Add source-quality checks and corroboration across independent sources.
+- Replace the heuristic query router with explicit tool selection and typed results.
+- Persist conversation history and separate user-approved memory from transient chat context.
+- Consider a stronger local model if the Nothing Phone (3) can run it within acceptable memory and latency limits.

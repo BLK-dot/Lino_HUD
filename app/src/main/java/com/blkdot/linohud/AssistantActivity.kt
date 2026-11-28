@@ -1,11 +1,18 @@
 package com.blkdot.linohud
 
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +70,7 @@ class AssistantActivity : ComponentActivity() {
     private val importProgress = mutableStateOf(0f)
     private val importing = mutableStateOf(false)
     private var engine: LocalAssistantEngine? = null
+    private var speechRecognizer: SpeechRecognizer? = null
     private val webSearch = DuckDuckGoSearch()
 
     private val modelFile: File
@@ -70,6 +78,10 @@ class AssistantActivity : ComponentActivity() {
 
     private val chooseModel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importModel(uri)
+    }
+
+    private val requestAudioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoiceInput() else status.value = "Se necesita permiso de micrófono para recibir órdenes de voz."
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,6 +100,7 @@ class AssistantActivity : ComponentActivity() {
                     importProgress = importProgress.value,
                     onDraftChange = { draft.value = it },
                     onSend = ::sendMessage,
+                    onVoice = ::requestVoiceInput,
                     onPrepareModel = ::prepareModel,
                     onOpenModelInfo = ::openModelInfo,
                     onOpenTerms = ::openTerms,
@@ -98,6 +111,36 @@ class AssistantActivity : ComponentActivity() {
         }
     }
 
+    private fun requestVoiceInput() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
+        else requestAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    private fun startVoiceInput() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { status.value = "El reconocimiento de voz no está disponible."; return }
+        speechRecognizer?.destroy()
+        speechRecognizer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) SpeechRecognizer.createOnDeviceSpeechRecognizer(this) else SpeechRecognizer.createSpeechRecognizer(this)
+        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { status.value = "Escuchando su orden…" }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { status.value = "Interpretando la orden…" }
+            override fun onError(error: Int) { status.value = "No se ha podido reconocer la voz (código " + error + ")." }
+            override fun onResults(results: Bundle?) {
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+                if (spoken.isBlank()) status.value = "No se ha reconocido ninguna orden." else { draft.value = spoken; sendMessage() }
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        }
+        speechRecognizer?.startListening(intent)
+    }
     private fun openModelInfo() {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
             "https://huggingface.co/litert-community/Gemma3-1B-IT"
@@ -188,6 +231,13 @@ class AssistantActivity : ComponentActivity() {
     private fun sendMessage() {
         val prompt = draft.value.trim()
         if (prompt.isEmpty() || busy.value) return
+        val commandResult = SystemCommandRouter.execute(this, prompt)
+        if (commandResult != null) {
+            draft.value = ""
+            chat.value = chat.value + ChatLine("user", prompt) + ChatLine("assistant", commandResult)
+            status.value = "Orden del sistema procesada localmente."
+            return
+        }
         val activeEngine = engine
         if (activeEngine == null || !engineReady.value) {
             status.value = "El modelo todavía no está preparado. Impórtelo e inicialice el motor."
@@ -264,6 +314,8 @@ class AssistantActivity : ComponentActivity() {
     override fun onDestroy() {
         engine?.let { old -> Thread { old.close() }.start() }
         engine = null
+        speechRecognizer?.destroy()
+        speechRecognizer = null
         super.onDestroy()
     }
 }
@@ -280,6 +332,7 @@ private fun AssistantConversationScreen(
     importProgress: Float,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
+    onVoice: () -> Unit,
     onPrepareModel: () -> Unit,
     onOpenModelInfo: () -> Unit,
     onOpenTerms: () -> Unit,
@@ -402,6 +455,11 @@ private fun AssistantConversationScreen(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { onSend() })
                 )
+                Button(
+                    onClick = onVoice,
+                    enabled = !busy,
+                    colors = ButtonDefaults.buttonColors(containerColor = AssistantPanel, contentColor = AssistantAccent)
+                ) { Text("MIC", fontSize = 10.sp) }
                 Button(
                     onClick = onSend,
                     enabled = engineReady && !busy && draft.isNotBlank(),

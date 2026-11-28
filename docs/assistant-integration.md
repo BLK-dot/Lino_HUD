@@ -59,3 +59,18 @@ Current import flow:
 - Replace the heuristic query router with explicit tool selection and typed results.
 - Persist conversation history and separate user-approved memory from transient chat context.
 - Consider a stronger local model if the Nothing Phone (3) can run it within acceptable memory and latency limits.
+
+
+## Android system voice control (first foundation)
+
+The `feature/system-voice-control` branch adds:
+- Spanish speech input through Android SpeechRecognizer, preferring the on-device recognizer when the device exposes it and requesting offline recognition.
+- A deterministic allow-listed command router for launching installed apps and opening Android settings panels.
+- An opt-in AccessibilityService for global navigation actions: Back, Home, Notifications and Quick Settings.
+- Explicit microphone permission and explicit user activation of the accessibility service in Android Settings.
+
+Important limitations:
+- Offline speech recognition depends on an installed Android speech recognition service and its downloaded language pack; EXTRA_PREFER_OFFLINE is a preference, not a guarantee.
+- The accessibility service currently implements global navigation actions only. It does not yet tap arbitrary controls, type into other apps, or automate app-specific workflows.
+- Android restricts direct modification of protected settings and background execution. Lino must use supported intents, user-granted permissions and system confirmation screens.
+- Accessibility access is powerful and must remain opt-in, visible to the user and limited to the requested actions.

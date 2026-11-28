@@ -28,9 +28,7 @@ object SystemCommandRouter {
                     launch(Intent(Settings.Panel.ACTION_WIFI), "He abierto el panel de Wi-Fi.")
                 else launch(Intent(Settings.ACTION_WIFI_SETTINGS), "He abierto los ajustes de Wi-Fi.")
             command.contains("ajustes de bluetooth") || command == "abre bluetooth" ->
-                return if (android.os.Build.VERSION.SDK_INT >= 29)
-                    launch(Intent(Settings.Panel.ACTION_BLUETOOTH), "He abierto el panel de Bluetooth.")
-                else launch(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "He abierto los ajustes de Bluetooth.")
+                return launch(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "He abierto los ajustes de Bluetooth.")
             command.contains("ajustes de aplicaciones") || command == "gestiona aplicaciones" ->
                 return launch(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS), "He abierto la gestión de aplicaciones.")
             command.contains("ajustes de accesibilidad") || command == "configura accesibilidad" ->

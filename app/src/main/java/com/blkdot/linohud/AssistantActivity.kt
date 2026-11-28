@@ -56,13 +56,14 @@ class AssistantActivity : ComponentActivity() {
 
     private val chat = mutableStateOf<List<ChatLine>>(emptyList())
     private val draft = mutableStateOf("")
-    private val status = mutableStateOf("El asistente funciona en local. Instale el modelo para empezar.")
+    private val status = mutableStateOf("Gemma responde en local. Las consultas de información externa se envían a DuckDuckGo.")
     private val busy = mutableStateOf(false)
     private val modelReady = mutableStateOf(false)
     private val engineReady = mutableStateOf(false)
     private val importProgress = mutableStateOf(0f)
     private val importing = mutableStateOf(false)
     private var engine: LocalAssistantEngine? = null
+    private val webSearch = DuckDuckGoSearch()
 
     private val modelFile: File
         get() = File(filesDir, "models/gemma3-1b-it-int4.litertlm")
@@ -175,7 +176,7 @@ class AssistantActivity : ComponentActivity() {
                 candidate.initialize()
                 engine = candidate
                 engineReady.value = true
-                status.value = "Lino está preparado. Las respuestas se generan en este dispositivo."
+                status.value = "Lino está preparado. Gemma funciona en local; las búsquedas web usan DuckDuckGo."
             } catch (error: Exception) {
                 status.value = error.message ?: "No se pudo iniciar el motor local."
             } finally {
@@ -196,26 +197,62 @@ class AssistantActivity : ComponentActivity() {
         draft.value = ""
         chat.value = chat.value + ChatLine("user", prompt) + ChatLine("assistant", "")
         busy.value = true
-        status.value = "Lino está pensando…"
+        status.value = "Lino está analizando la pregunta…"
 
         lifecycleScope.launch {
             try {
-                activeEngine.sendMessage(prompt) { chunk ->
-                    runOnUiThread {
-                        val current = chat.value.toMutableList()
-                        if (current.isNotEmpty() && current.last().role == "assistant") {
-                            val last = current.last()
-                            current[current.lastIndex] = last.copy(text = last.text + chunk)
-                            chat.value = current
-                        }
-                    }
+                val deterministic = AssistantTools.deterministicAnswer(prompt)
+                if (deterministic != null) {
+                    appendAssistantText(deterministic)
+                    status.value = "Respuesta calculada con herramientas locales."
+                    return@launch
                 }
-                status.value = "Respuesta generada localmente."
+
+                var modelPrompt = prompt
+                var sources: List<WebSearchResult> = emptyList()
+                if (AssistantTools.shouldSearch(prompt)) {
+                    status.value = "Buscando información en internet…"
+                    sources = try {
+                        webSearch.search(prompt)
+                    } catch (error: Exception) {
+                        status.value = "No se pudo completar la búsqueda web; se indicará que no hay fuentes verificadas."
+                        emptyList()
+                    }
+                    modelPrompt = AssistantTools.promptWithSources(prompt, sources)
+                }
+
+                status.value = if (sources.isNotEmpty()) {
+                    "Fuentes recuperadas. Lino está preparando la respuesta…"
+                } else {
+                    "Lino está generando la respuesta…"
+                }
+
+                activeEngine.sendMessage(modelPrompt) { chunk ->
+                    runOnUiThread { appendAssistantText(chunk) }
+                }
+
+                if (sources.isNotEmpty()) {
+                    val sourceText = "\n\nFuentes consultadas:\n" +
+                        sources.joinToString("\n") { "• ${it.title} — ${it.url}" }
+                    appendAssistantText(sourceText)
+                    status.value = "Respuesta generada localmente con resultados de DuckDuckGo."
+                } else {
+                    status.value = "Respuesta generada localmente. No se han adjuntado fuentes web."
+                }
             } catch (error: Exception) {
                 status.value = error.message ?: "Se produjo un error al generar la respuesta."
             } finally {
                 busy.value = false
             }
+        }
+    }
+
+    private fun appendAssistantText(chunk: String) {
+        val current = chat.value.toMutableList()
+        if (current.isNotEmpty() && current.last().role == "assistant") {
+            val last = current.last()
+            current[current.lastIndex] = last.copy(text = last.text + chunk)
+            chat.value = current
         }
     }
 
@@ -320,7 +357,7 @@ private fun AssistantConversationScreen(
                 if (messages.isEmpty()) {
                     item {
                         Text(
-                            "Cuando el motor esté preparado, podrá conversar con Lino sin enviar sus mensajes a un servidor.",
+                            "Gemma genera las respuestas en el dispositivo. Las preguntas que requieren información externa se consultan en DuckDuckGo; solo se envía la consulta de búsqueda.",
                             color = AssistantMuted, fontSize = 13.sp
                         )
                     }

@@ -3,6 +3,8 @@ name: Build Lino HUD APK
 on:
   push:
     branches: [ "main", "feature/assistant-foundation" ]
+  pull_request:
+    branches: [ "main" ]
   workflow_dispatch:
 
 permissions:

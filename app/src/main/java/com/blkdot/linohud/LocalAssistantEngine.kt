@@ -21,7 +21,8 @@ import java.util.concurrent.Executors
  * The UI must marshal onText updates to the main thread.
  */
 class LocalAssistantEngine(
-    private val modelFile: File
+    private val modelFile: File,
+    private val cacheDirectory: File
 ) : Closeable {
 
     private val executor = Executors.newSingleThreadExecutor { runnable ->
@@ -41,8 +42,7 @@ class LocalAssistantEngine(
             "No se ha instalado el modelo local de Lino."
         }
 
-        // LiteRT-LM expects cacheDir to exist and be writable before Engine creation.
-        val cacheDirectory = File(modelFile.parentFile, "litert-cache")
+        // Android's app cache directory is the location recommended by LiteRT-LM.
         if (!cacheDirectory.exists()) {
             check(cacheDirectory.mkdirs() || cacheDirectory.isDirectory) {
                 "No se pudo crear el directorio de caché de LiteRT-LM: ${cacheDirectory.absolutePath}"

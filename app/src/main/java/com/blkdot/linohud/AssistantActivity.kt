@@ -59,6 +59,7 @@ class AssistantActivity : ComponentActivity() {
     private val status = mutableStateOf("El asistente funciona en local. Instale el modelo para empezar.")
     private val busy = mutableStateOf(false)
     private val modelReady = mutableStateOf(false)
+    private val engineReady = mutableStateOf(false)
     private val importProgress = mutableStateOf(0f)
     private val importing = mutableStateOf(false)
     private var engine: LocalAssistantEngine? = null
@@ -81,6 +82,7 @@ class AssistantActivity : ComponentActivity() {
                     status = status.value,
                     busy = busy.value,
                     modelReady = modelReady.value,
+                    engineReady = engineReady.value,
                     importing = importing.value,
                     importProgress = importProgress.value,
                     onDraftChange = { draft.value = it },
@@ -145,6 +147,9 @@ class AssistantActivity : ComponentActivity() {
                         "No se pudo guardar el modelo en el almacenamiento privado."
                     }
                 }
+                engine?.let { old -> Thread { old.close() }.start() }
+                engine = null
+                engineReady.value = false
                 modelReady.value = true
                 status.value = "Modelo importado. Ya puede inicializar el motor local."
             } catch (error: Exception) {
@@ -157,7 +162,7 @@ class AssistantActivity : ComponentActivity() {
     }
 
     private fun prepareModel() {
-        if (busy.value || importing.value) return
+        if (busy.value || importing.value || engineReady.value) return
         if (!modelFile.isFile) {
             status.value = "Primero debe importar el archivo del modelo."
             return
@@ -169,6 +174,7 @@ class AssistantActivity : ComponentActivity() {
                 val candidate = LocalAssistantEngine(modelFile)
                 candidate.initialize()
                 engine = candidate
+                engineReady.value = true
                 status.value = "Lino está preparado. Las respuestas se generan en este dispositivo."
             } catch (error: Exception) {
                 status.value = error.message ?: "No se pudo iniciar el motor local."
@@ -182,7 +188,7 @@ class AssistantActivity : ComponentActivity() {
         val prompt = draft.value.trim()
         if (prompt.isEmpty() || busy.value) return
         val activeEngine = engine
-        if (activeEngine == null) {
+        if (activeEngine == null || !engineReady.value) {
             status.value = "El modelo todavía no está preparado. Impórtelo e inicialice el motor."
             return
         }
@@ -214,7 +220,7 @@ class AssistantActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        engine?.close()
+        engine?.let { old -> Thread { old.close() }.start() }
         engine = null
         super.onDestroy()
     }
@@ -227,6 +233,7 @@ private fun AssistantConversationScreen(
     status: String,
     busy: Boolean,
     modelReady: Boolean,
+    engineReady: Boolean,
     importing: Boolean,
     importProgress: Float,
     onDraftChange: (String) -> Unit,
@@ -296,8 +303,12 @@ private fun AssistantConversationScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("GEMMA 3 1B · INSTALADO", color = AssistantAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Button(onClick = onPrepareModel, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = AssistantAccent)) {
-                        Text("INICIAR", color = AssistantBackground, fontSize = 10.sp)
+                    Button(
+                        onClick = onPrepareModel,
+                        enabled = !busy && !engineReady,
+                        colors = ButtonDefaults.buttonColors(containerColor = AssistantAccent)
+                    ) {
+                        Text(if (engineReady) "MOTOR LISTO" else "INICIAR", color = AssistantBackground, fontSize = 10.sp)
                     }
                 }
             }
@@ -344,14 +355,14 @@ private fun AssistantConversationScreen(
                     onValueChange = onDraftChange,
                     modifier = Modifier.weight(1f),
                     placeholder = { Text("Escriba a Lino…", color = AssistantMuted) },
-                    enabled = modelReady && !busy,
+                    enabled = engineReady && !busy,
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { onSend() })
                 )
                 Button(
                     onClick = onSend,
-                    enabled = modelReady && !busy && draft.isNotBlank(),
+                    enabled = engineReady && !busy && draft.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = AssistantAccent, contentColor = AssistantBackground)
                 ) { Text("ENVIAR", fontSize = 10.sp) }
             }

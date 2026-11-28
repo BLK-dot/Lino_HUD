@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
+import java.util.Calendar
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -65,16 +66,19 @@ class MainActivity : ComponentActivity() {
     private val installedApps = mutableStateOf<List<AppEntry>>(emptyList())
     private val favoritePackages = mutableStateOf<Set<String>>(emptySet())
     private val hasUsageAccess = mutableStateOf(false)
+    private val greeting = mutableStateOf(currentGreeting())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         refreshApps()
+        greeting.value = currentGreeting()
         setContent {
             MaterialTheme {
                 LinoHudScreen(
                     apps = installedApps.value,
                     favorites = favoritePackages.value,
                     hasUsageAccess = hasUsageAccess.value,
+                    greeting = greeting.value,
                     onOpenApp = ::openApp,
                     onToggleFavorite = ::toggleFavorite,
                     onRequestUsageAccess = ::openUsageAccessSettings,
@@ -86,6 +90,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        greeting.value = currentGreeting()
         refreshApps()
     }
 
@@ -167,6 +172,7 @@ private fun LinoHudScreen(
     apps: List<AppEntry>,
     favorites: Set<String>,
     hasUsageAccess: Boolean,
+    greeting: String,
     onOpenApp: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onRequestUsageAccess: () -> Unit,
@@ -242,7 +248,7 @@ private fun LinoHudScreen(
                     letterSpacing = 2.sp
                 )
                 Text(
-                    text = "Buenos días. ¿En qué puedo ayudarle?",
+                    text = "$greeting. ¿En qué puedo ayudarle?",
                     color = PrimaryText,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Medium
@@ -442,4 +448,14 @@ private fun formatUsage(millis: Long): String {
     val hours = totalMinutes / 60L
     val minutes = totalMinutes % 60L
     return if (hours > 0L) "${hours} h ${minutes} min de uso" else "${minutes} min de uso"
+}
+
+
+private fun currentGreeting(): String {
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    return when (hour) {
+        in 6..11 -> "Buenos días"
+        in 12..19 -> "Buenas tardes"
+        else -> "Buenas noches"
+    }
 }

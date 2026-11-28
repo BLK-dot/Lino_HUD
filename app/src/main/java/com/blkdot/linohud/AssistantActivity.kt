@@ -171,7 +171,7 @@ class AssistantActivity : ComponentActivity() {
             busy.value = true
             status.value = "Cargando Gemma en el dispositivo. La primera carga puede tardar."
             try {
-                val candidate = LocalAssistantEngine(modelFile)
+                val candidate = LocalAssistantEngine(modelFile, cacheDir)
                 candidate.initialize()
                 engine = candidate
                 engineReady.value = true

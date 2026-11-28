@@ -218,6 +218,11 @@ class AssistantActivity : ComponentActivity() {
                         status.value = "No se pudo completar la búsqueda web; se indicará que no hay fuentes verificadas."
                         emptyList()
                     }
+                    if (sources.isEmpty()) {
+                        appendAssistantText("No he podido recuperar resultados web para verificar esta pregunta. No voy a inventar una respuesta.")
+                        status.value = "Búsqueda sin resultados; respuesta no verificada."
+                        return@launch
+                    }
                     modelPrompt = AssistantTools.promptWithSources(prompt, sources)
                 }
 

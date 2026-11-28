@@ -15,7 +15,7 @@ data class WebSearchResult(
 object AssistantTools {
     private val spanish = Locale.forLanguageTag("es-ES")
     private val percentagePattern = Regex(
-        """(?i)(\d+(?:[.,]\d+)?)\s*%\s*(?:de|del)\s*(\d+(?:[.,]\d+)?)"""
+        """(?i)(\d+(?:[.,]\d+)?)\s*(?:%|por\s+ciento|porciento)\s*(?:de|del)\s*(\d+(?:[.,]\d+)?)"""
     )
 
     fun deterministicAnswer(prompt: String): String? {
@@ -27,7 +27,7 @@ object AssistantTools {
             return "Son las ${now.format(DateTimeFormatter.ofPattern("HH:mm", spanish))}."
         }
 
-        if (listOf("que dia es hoy", "que fecha es hoy", "fecha actual", "dime la fecha", "en que fecha estamos")
+        if (normalized.contains("que dia es") || normalized.contains("que fecha es") || listOf("fecha actual", "dime la fecha", "en que fecha estamos")
                 .any(normalized::contains)) {
             val date = now.format(DateTimeFormatter.ofPattern("EEEE d 'de' MMMM 'de' yyyy", spanish))
                 .replaceFirstChar { if (it.isLowerCase()) it.titlecase(spanish) else it.toString() }

@@ -1,0 +1,143 @@
+package com.blkdot.linohud
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.IBinder
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import androidx.core.app.NotificationCompat
+
+/**
+ * User-enabled foreground wake-word listener. Uses only Android on-device speech recognition;
+ * it never silently falls back to a network recognizer.
+ */
+class WakeWordService : Service() {
+    private var recognizer: SpeechRecognizer? = null
+    private var listening = false
+    private val channelId = "lino_wake_word"
+
+    override fun onCreate() {
+        super.onCreate()
+        createChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopListening()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startForeground(NOTIFICATION_ID, buildNotification("Escuchando la palabra «Lino»"))
+        if (!SpeechRecognizer.isRecognitionAvailable(this) ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            updateNotification("El reconocimiento de voz sin conexión no está disponible en este dispositivo.")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startRecognition()
+        return START_NOT_STICKY
+    }
+
+    private fun startRecognition() {
+        if (listening) return
+        recognizer?.destroy()
+        recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+        recognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { listening = true }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { listening = false }
+            override fun onError(error: Int) {
+                listening = false
+                if (error != SpeechRecognizer.ERROR_RECOGNIZER_BUSY) startRecognition()
+            }
+            override fun onResults(results: Bundle?) {
+                listening = false
+                val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()?.lowercase().orEmpty()
+                if (Regex("(^|\\\\s)lino($|\\\\s|[,!.?])").containsMatchIn(heard)) {
+                    updateNotification("Lino detectado. Toque para abrir el chat de voz.")
+                    stopRecognitionOnly()
+                    return
+                }
+                startRecognition()
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+        }
+        runCatching { recognizer?.startListening(request) }.onFailure { listening = false }
+    }
+
+    private fun stopRecognitionOnly() {
+        listening = false
+        recognizer?.cancel()
+        recognizer?.destroy()
+        recognizer = null
+    }
+
+    private fun stopListening() {
+        stopRecognitionOnly()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    private fun updateNotification(message: String) {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(NOTIFICATION_ID, buildNotification(message))
+    }
+
+    private fun buildNotification(message: String): Notification {
+        val openChat = Intent(this, AssistantActivity::class.java).putExtra(EXTRA_WAKE_WORD, true)
+        val content = PendingIntent.getActivity(
+            this, 20, openChat,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stop = PendingIntent.getService(
+            this, 21, Intent(this, WakeWordService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Lino · escucha por voz")
+            .setContentText(message)
+            .setContentIntent(content)
+            .setOngoing(true)
+            .addAction(0, "Desactivar", stop)
+            .build()
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(channelId, "Activación por voz de Lino", NotificationManager.IMPORTANCE_LOW)
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
+        }
+    }
+
+    override fun onDestroy() {
+        stopRecognitionOnly()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val ACTION_START = "com.blkdot.linohud.action.START_WAKE_WORD"
+        const val ACTION_STOP = "com.blkdot.linohud.action.STOP_WAKE_WORD"
+        const val EXTRA_WAKE_WORD = "lino_wake_word_detected"
+        private const val NOTIFICATION_ID = 7104
+    }
+}

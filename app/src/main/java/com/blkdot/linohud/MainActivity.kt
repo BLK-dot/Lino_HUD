@@ -1,7 +1,6 @@
 package com.blkdot.linohud
 
 import android.Manifest
-import android.content.pm.PackageManager
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.ActivityNotFoundException

@@ -42,6 +42,26 @@ object AssistantTools {
             return "${format(percent)} % de ${format(base)} = ${format(result)}."
         }
 
+        val subtraction = Regex(
+            """(?i)(?:tengo|tiene|hay)\\s+(\\d+)\\s+\\p{L}+(?:\\s+\\p{L}+)?\\s+y\\s+(?:(?:me|le|nos)\\s+)?(?:quitan|quita|quito|regalo|regalan|pierdo|pierden)\\s+(\\d+)"""
+        ).find(prompt)
+        if (subtraction != null) {
+            val remaining = subtraction.groupValues[1].toInt() - subtraction.groupValues[2].toInt()
+            return "Quedan $remaining."
+        }
+
+        val addition = Regex(
+            """(?i)(?:tengo|tiene|hay)\\s+(\\d+)\\s+\\p{L}+(?:\\s+\\p{L}+)?\\s+y\\s+(?:(?:me|le|nos)\\s+)?(?:dan|da|añaden|añade|regalan)\\s+(\\d+)"""
+        ).find(prompt)
+        if (addition != null) {
+            val total = addition.groupValues[1].toInt() + addition.groupValues[2].toInt()
+            return "En total hay $total."
+        }
+
+        if (normalized.contains("kilo") && normalized.contains("hierro") && normalized.contains("plumas")) {
+            return "Pesan lo mismo: un kilo es un kilo. La diferencia está en el volumen y la densidad."
+        }
+
         return null
     }
 
@@ -54,6 +74,7 @@ object AssistantTools {
             "hola", "buenos dias", "buenas tardes", "buenas noches",
             "como te llamas", "quien eres", "como me llamo",
             "que sabes de mi", "que te he dicho", "me recuerdas",
+            "quien soy", "mi nombre", "mi edad", "me llamo", "recuerdas",
             "gracias", "adios", "hasta luego"
         )
         if (personalOrConversational.any { normalized.startsWith(it) }) return false

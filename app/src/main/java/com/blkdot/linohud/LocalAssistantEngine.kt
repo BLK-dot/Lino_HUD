@@ -41,11 +41,22 @@ class LocalAssistantEngine(
             "No se ha instalado el modelo local de Lino."
         }
 
+        // LiteRT-LM expects cacheDir to exist and be writable before Engine creation.
+        val cacheDirectory = File(modelFile.parentFile, "litert-cache")
+        if (!cacheDirectory.exists()) {
+            check(cacheDirectory.mkdirs() || cacheDirectory.isDirectory) {
+                "No se pudo crear el directorio de caché de LiteRT-LM: ${cacheDirectory.absolutePath}"
+            }
+        }
+        check(cacheDirectory.isDirectory && cacheDirectory.canWrite()) {
+            "El directorio de caché de LiteRT-LM no existe o no permite escritura: ${cacheDirectory.absolutePath}"
+        }
+
         val candidate = Engine(
             EngineConfig(
                 modelPath = modelFile.absolutePath,
                 backend = Backend.CPU(),
-                cacheDir = File(modelFile.parentFile, "litert-cache").absolutePath
+                cacheDir = cacheDirectory.absolutePath
             )
         )
 

@@ -6,40 +6,54 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
+import java.util.concurrent.Executors
 
 /**
- * On-device LLM runtime. The model file is stored in app-private storage and is
- * deliberately not packaged inside the APK.
+ * LiteRT-LM runtime owned by one dedicated thread.
  *
- * The owner must call initialize() before sendMessage(), and close() when done.
+ * The model stays in app-private storage and is never packaged in the APK.
+ * The UI must marshal onText updates to the main thread.
  */
 class LocalAssistantEngine(
     private val modelFile: File
 ) : Closeable {
 
+    private val executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "Lino-LiteRT").apply { isDaemon = true }
+    }
+    private val dispatcher = executor.asCoroutineDispatcher()
+
+    // All state below is accessed only on [dispatcher].
     private var engine: Engine? = null
     private var conversation: Conversation? = null
+    private var closed = false
 
-    suspend fun initialize() = withContext(Dispatchers.IO) {
+    suspend fun initialize() = withContext(dispatcher) {
+        check(!closed) { "El motor de Lino ya está cerrado." }
+        check(engine == null) { "El motor de Lino ya está inicializado." }
         check(modelFile.isFile) {
             "No se ha instalado el modelo local de Lino."
         }
-        check(engine == null) { "El motor de Lino ya está inicializado." }
 
         val candidate = Engine(
             EngineConfig(
                 modelPath = modelFile.absolutePath,
-                backend = Backend.CPU()
+                backend = Backend.CPU(),
+                cacheDir = File(modelFile.parentFile, "litert-cache").absolutePath
             )
         )
-        try {
-            candidate.initialize()
-            val chat = candidate.createConversation(
+
+        // Do not call close() if initialize() throws: LiteRT-LM explicitly
+        // documents that closing a failed initialization can itself throw.
+        candidate.initialize()
+        val chat = try {
+            candidate.createConversation(
                 ConversationConfig(
                     systemInstruction = Contents.of(
                         "Eres Lino, un asistente virtual útil, preciso y conciso. " +
@@ -47,22 +61,25 @@ class LocalAssistantEngine(
                     )
                 )
             )
-            engine = candidate
-            conversation = chat
         } catch (error: Throwable) {
-            // Do not close an Engine whose initialize() did not complete.
+            // The engine initialized successfully, so it is safe to release.
+            candidate.close()
             throw error
         }
+
+        engine = candidate
+        conversation = chat
     }
 
     /**
-     * Emits text chunks as the local model generates its answer.
-     * The caller should collect this off the main thread.
+     * Streams generated chunks. The flow is collected on the same dedicated
+     * thread that owns the Engine and Conversation.
      */
     suspend fun sendMessage(
         prompt: String,
         onText: (String) -> Unit
-    ) = withContext(Dispatchers.IO) {
+    ) = withContext(dispatcher) {
+        check(!closed) { "El motor de Lino está cerrado." }
         require(prompt.isNotBlank()) { "El mensaje está vacío." }
         val activeConversation = checkNotNull(conversation) {
             "El motor local de Lino todavía no está preparado."
@@ -73,9 +90,21 @@ class LocalAssistantEngine(
     }
 
     override fun close() {
-        conversation?.close()
-        conversation = null
-        engine?.close()
-        engine = null
+        runBlocking(dispatcher) {
+            if (!closed) {
+                closed = true
+                try {
+                    conversation?.close()
+                } finally {
+                    conversation = null
+                    try {
+                        engine?.close()
+                    } finally {
+                        engine = null
+                    }
+                }
+            }
+        }
+        dispatcher.close()
     }
 }

@@ -41,6 +41,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.litertlm.android)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.jsoup)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

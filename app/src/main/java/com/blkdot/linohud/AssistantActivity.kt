@@ -275,7 +275,7 @@ private fun AssistantConversationScreen(
                         color = AssistantText, fontSize = 13.sp
                     )
                     Text(
-                        "La ficha oficial exige revisar y aceptar las condiciones de Gemma antes de acceder al archivo. Si no tiene capacidad legal para aceptar esos términos, debe revisarlos y gestionarlos con un adulto responsable.",
+                        "El archivo esperado se llama gemma3-1b-it-int4.litertlm. El repositorio exige revisar sus condiciones antes de acceder al archivo. Si no tiene capacidad legal para aceptar esos términos, un adulto responsable debe revisarlos y gestionar el acceso.",
                         color = AssistantMuted, fontSize = 11.sp
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

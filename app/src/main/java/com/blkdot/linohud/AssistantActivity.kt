@@ -109,6 +109,17 @@ class AssistantActivity : ComponentActivity() {
                 )
             }
         }
+        if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_WORD, false)) {
+            window.decorView.post { requestVoiceInput() }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_WORD, false)) {
+            window.decorView.post { requestVoiceInput() }
+        }
     }
 
     private fun requestVoiceInput() {

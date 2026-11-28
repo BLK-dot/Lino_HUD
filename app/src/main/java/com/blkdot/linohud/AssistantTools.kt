@@ -43,7 +43,7 @@ object AssistantTools {
         }
 
         val subtraction = Regex(
-            """(?i)(?:tengo|tiene|hay)\\s+(\\d+)\\s+\\p{L}+(?:\\s+\\p{L}+)?\\s+y\\s+(?:(?:me|le|nos)\\s+)?(?:quitan|quita|quito|regalo|regalan|pierdo|pierden)\\s+(\\d+)"""
+            """(?i)(?:tengo|tiene|hay)\s+(\d+)\s+\p{L}+(?:\s+\p{L}+)?\s+y\s+(?:(?:me|le|nos)\s+)?(?:quitan|quita|quito|regalo|regalan|pierdo|pierden)\s+(\d+)"""
         ).find(prompt)
         if (subtraction != null) {
             val remaining = subtraction.groupValues[1].toInt() - subtraction.groupValues[2].toInt()
@@ -51,7 +51,7 @@ object AssistantTools {
         }
 
         val addition = Regex(
-            """(?i)(?:tengo|tiene|hay)\\s+(\\d+)\\s+\\p{L}+(?:\\s+\\p{L}+)?\\s+y\\s+(?:(?:me|le|nos)\\s+)?(?:dan|da|añaden|añade|regalan)\\s+(\\d+)"""
+            """(?i)(?:tengo|tiene|hay)\s+(\d+)\s+\p{L}+(?:\s+\p{L}+)?\s+y\s+(?:(?:me|le|nos)\s+)?(?:dan|da|añaden|añade|regalan)\s+(\d+)"""
         ).find(prompt)
         if (addition != null) {
             val total = addition.groupValues[1].toInt() + addition.groupValues[2].toInt()

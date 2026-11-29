@@ -142,11 +142,6 @@ private fun LinoHudScreen(
   Box(Modifier.fillMaxSize()) {
    HudBackdrop(p, themeIndex, Modifier.fillMaxSize())
    Column(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally){
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-    Text("23:47",color=Color(p.primaryText),fontSize=12.sp)
-    Text("◈  ▴  92%",color=Color(p.primaryText),fontSize=12.sp)
-    Text("⚙",Modifier.clickable{page=HudPage.SETTINGS},color=Color(p.primaryText),fontSize=22.sp)
-   }
    if(page==HudPage.HOME){
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(homeScrollState),horizontalAlignment=Alignment.CenterHorizontally){
      Spacer(Modifier.height(12.dp))

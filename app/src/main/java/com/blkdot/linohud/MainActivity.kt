@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Process
+import android.widget.ImageView
 import android.os.Build
 import android.provider.Settings
 import java.util.Calendar
@@ -37,6 +38,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 
 private data class HudPalette(val name:String,val background:Long,val panel:Long,val accent:Long,val muted:Long,val primaryText:Long,val favorite:Long,val cornerDp:Int,val tagline:String)
 private val HudPalettes = listOf(
@@ -119,6 +123,9 @@ private fun LinoHudScreen(
  val p=HudPalettes[themeIndex.coerceIn(0,HudPalettes.lastIndex)]
  var page by remember{mutableStateOf(HudPage.HOME)}
  var search by remember{mutableStateOf("")}
+ var favoriteSearch by remember{mutableStateOf("")}
+ val homeScrollState= rememberScrollState()
+ val collapse by remember { derivedStateOf { (homeScrollState.value / 190f).coerceIn(0f,1f) } }
  val favApps=apps.filter{it.packageName in favorites}.let { list ->
   if(favoritesByUsage) list.sortedWith(compareByDescending<AppEntry>{it.usageMillis}.thenBy{it.label.lowercase()})
   else list.sortedBy{it.label.lowercase()}
@@ -135,63 +142,69 @@ private fun LinoHudScreen(
     Text("⚙",Modifier.clickable{page=HudPage.SETTINGS},color=Color(p.primaryText),fontSize=22.sp)
    }
    if(page==HudPage.HOME){
-    Spacer(Modifier.height(12.dp))
-    LinoMark(p)
-    Spacer(Modifier.height(8.dp))
-    if(showBrand) Row(verticalAlignment=Alignment.CenterVertically){Text("Lino ",color=Color(p.primaryText),fontSize=30.sp,fontWeight=FontWeight.Bold);Text("HUD",color=Color(p.accent),fontSize=30.sp,fontWeight=FontWeight.Bold)}
-    Text(p.tagline,color=Color(p.primaryText),fontSize=12.sp)
-    Spacer(Modifier.height(20.dp))
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).padding(16.dp),verticalAlignment=Alignment.CenterVertically){
-     Box(Modifier.width(4.dp).height(48.dp).background(Color(p.accent),CircleShape))
-     Spacer(Modifier.width(12.dp))
-     Text("$greeting.\n¿En qué puedo ayudarle?",color=Color(p.primaryText),fontSize=15.sp)
-    }
-    Spacer(Modifier.height(24.dp))
-    if(themeIndex==4){
-     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(7.dp)){
-      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
-       HudAction("◎","Buscar",p,Modifier.weight(1f)){page=HudPage.SEARCH}
-       HudAction("▦","Apps",p,Modifier.weight(1f)){page=HudPage.APPS}
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(homeScrollState),horizontalAlignment=Alignment.CenterHorizontally){
+     val markSize=(112f-72f*collapse).dp
+     Spacer(Modifier.height((12f-7f*collapse).dp))
+     LinoMark(p,markSize)
+     Spacer(Modifier.height((8f-5f*collapse).dp))
+     if(showBrand) Row(verticalAlignment=Alignment.CenterVertically){Text("Lino ",color=Color(p.primaryText),fontSize=(30f-10f*collapse).sp,fontWeight=FontWeight.Bold);Text("HUD",color=Color(p.accent),fontSize=(30f-10f*collapse).sp,fontWeight=FontWeight.Bold)}
+     Text(p.tagline,color=Color(p.primaryText),fontSize=(12f-3f*collapse).sp)
+     Spacer(Modifier.height((20f-12f*collapse).dp))
+     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).padding((16f-7f*collapse).dp),verticalAlignment=Alignment.CenterVertically){
+      Box(Modifier.width(4.dp).height((48f-18f*collapse).dp).background(Color(p.accent),CircleShape))
+      Spacer(Modifier.width(12.dp))
+      Text("$greeting.\n¿En qué puedo ayudarle?",color=Color(p.primaryText),fontSize=(15f-3f*collapse).sp)
+     }
+     Spacer(Modifier.height((24f-14f*collapse).dp))
+     if(themeIndex==4){
+      Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(7.dp)){
+       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+        HudAction("◎","Buscar",p,Modifier.weight(1f),{page=HudPage.SEARCH},collapse)
+        HudAction("▦","Apps",p,Modifier.weight(1f),{page=HudPage.APPS},collapse)
+       }
+       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+        HudAction("⚙","Sistema",p,Modifier.weight(1f),onOpenSystem,collapse)
+        HudAction("☷","Ajustes",p,Modifier.weight(1f),{page=HudPage.SETTINGS},collapse)
+       }
       }
-      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
-       HudAction("⚙","Sistema",p,Modifier.weight(1f),onOpenSystem)
-       HudAction("☷","Ajustes",p,Modifier.weight(1f)){page=HudPage.SETTINGS}
+     } else {
+      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+       HudAction("◎","Buscar",p,Modifier.weight(1f),{page=HudPage.SEARCH},collapse)
+       HudAction("▦","Apps",p,Modifier.weight(1f),{page=HudPage.APPS},collapse)
+       HudAction("⚙","Sistema",p,Modifier.weight(1f),onOpenSystem,collapse)
+       HudAction("☷","Ajustes",p,Modifier.weight(1f),{page=HudPage.SETTINGS},collapse)
       }
      }
-    } else {
+     Spacer(Modifier.height((8f-4f*collapse).dp))
      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-      HudAction("◎","Buscar",p,Modifier.weight(1f)){page=HudPage.SEARCH}
-      HudAction("▦","Apps",p,Modifier.weight(1f)){page=HudPage.APPS}
-      HudAction("⚙","Sistema",p,Modifier.weight(1f),onOpenSystem)
-      HudAction("☷","Ajustes",p,Modifier.weight(1f)){page=HudPage.SETTINGS}
+      HudAction("◷","Historial",p,Modifier.weight(1f),{page=HudPage.HISTORY},collapse)
+      Spacer(Modifier.weight(3f))
      }
-    }
-    Spacer(Modifier.height(8.dp))
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-     HudAction("◷","Historial",p,Modifier.weight(1f)){page=HudPage.HISTORY}
-     Spacer(Modifier.weight(3f))
-    }
-
-    Spacer(Modifier.height(14.dp))
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-     Text("FAVORITAS",color=Color(p.accent),fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
-     Text(if(favoritesByUsage)"ORDEN: USO ↓" else "ORDEN: A–Z",
-      Modifier.clip(RoundedCornerShape(8.dp)).background(Color(p.panel)).clickable{onToggleFavoriteSort()}.padding(horizontal=10.dp,vertical=6.dp),
-      color=Color(p.primaryText),fontSize=10.sp)
-    }
-    if(favApps.isEmpty()){
-     Text("Añada aplicaciones con ☆ desde Apps para tenerlas aquí.",color=Color(p.muted),fontSize=11.sp,modifier=Modifier.fillMaxWidth().padding(vertical=10.dp))
-    } else {
-     LazyColumn(Modifier.fillMaxWidth().heightIn(max=190.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-      items(favApps,key={it.packageName}){app->
-       Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).clickable{onOpenApp(app.packageName)}.padding(horizontal=12.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
-        Text(app.label,color=Color(p.primaryText),fontSize=13.sp,modifier=Modifier.weight(1f))
-        if(favoritesByUsage&&hasUsageAccess) Text(formatUsage(app.usageMillis),color=Color(p.muted),fontSize=9.sp)
-        Text("★",Modifier.clickable{onToggleFavorite(app.packageName)}.padding(start=12.dp),color=Color(p.favorite),fontSize=17.sp)
+     Spacer(Modifier.height((18f-8f*collapse).dp))
+     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+      Text("FAVORITAS",color=Color(p.accent),fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
+      BasicTextField(value=favoriteSearch,onValueChange={favoriteSearch=it},modifier=Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Color(p.panel)).padding(horizontal=11.dp,vertical=9.dp),singleLine=true,textStyle=androidx.compose.ui.text.TextStyle(color=Color(p.primaryText),fontSize=12.sp),decorationBox={inner->
+       Row(verticalAlignment=Alignment.CenterVertically){Text("⌕",color=Color(p.accent),fontSize=18.sp);Spacer(Modifier.width(6.dp));if(favoriteSearch.isEmpty())Text("Buscar aplicaciones…",color=Color(p.muted),fontSize=11.sp);inner()}
+      })
+      Text(if(favoritesByUsage)"USO ↓" else "A–Z",Modifier.clip(RoundedCornerShape(8.dp)).background(Color(p.panel)).clickable{onToggleFavoriteSort()}.padding(horizontal=9.dp,vertical=8.dp),color=Color(p.primaryText),fontSize=9.sp)
+     }
+     val visibleFavorites=if(favoriteSearch.isBlank())favApps else apps.filter{it.label.contains(favoriteSearch,true)}.sortedBy{it.label.lowercase()}
+     if(visibleFavorites.isEmpty()){
+      Text(if(favoriteSearch.isBlank())"Añada aplicaciones con ☆ desde Apps para tenerlas aquí." else "No se encontraron aplicaciones.",color=Color(p.muted),fontSize=11.sp,modifier=Modifier.fillMaxWidth().padding(vertical=10.dp))
+     } else {
+      Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
+       visibleFavorites.forEach{app->
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).clickable{onOpenApp(app.packageName)}.padding(horizontal=12.dp,vertical=(9f+5f*collapse).dp),verticalAlignment=Alignment.CenterVertically){
+         if(collapse>.18f||favoriteSearch.isNotBlank()){AppIcon(app.packageName,Modifier.size(32.dp));Spacer(Modifier.width(10.dp))}
+         Text(app.label,color=Color(p.primaryText),fontSize=13.sp,modifier=Modifier.weight(1f))
+         if(favoriteSearch.isBlank()&&favoritesByUsage&&hasUsageAccess)Text(formatUsage(app.usageMillis),color=Color(p.muted),fontSize=9.sp)
+         Text(if(app.packageName in favorites)"★" else "☆",Modifier.clickable{onToggleFavorite(app.packageName)}.padding(start=10.dp),color=Color(p.favorite),fontSize=17.sp)
+        }
        }
       }
      }
     }
+
    } else {
     Spacer(Modifier.height(14.dp))
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){

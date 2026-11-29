@@ -44,12 +44,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Background = Color(0xFF080D16)
-private val Panel = Color(0xFF111B2A)
-private val Accent = Color(0xFF42C8F5)
-private val Muted = Color(0xFF91A4B8)
-private val PrimaryText = Color(0xFFEAF4FC)
-private val FavoriteColor = Color(0xFFFFD166)
+private val Background = Color(0xFFF2EFE7)
+private val Panel = Color(0xFFFFFFFF)
+private val Accent = Color(0xFFB95F32)
+private val Muted = Color(0xFF756E64)
+private val PrimaryText = Color(0xFF24231F)
+private val FavoriteColor = Color(0xFFD99A36)
 
 private data class AppEntry(
     val label: String,
@@ -232,7 +232,7 @@ private fun LinoHudScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 24.dp),
+                .padding(horizontal = 24.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
@@ -249,14 +249,14 @@ private fun LinoHudScreen(
                         letterSpacing = 5.sp
                     )
                     Text(
-                        text = "PERSONAL HUD",
+                        text = "PERSONAL DESK",
                         color = Accent,
                         fontSize = 10.sp,
                         letterSpacing = 2.sp
                     )
                 }
                 Text(
-                    text = "SYSTEM ONLINE",
+                    text = "YOUR DAY, IN ORDER",
                     color = Accent,
                     fontSize = 10.sp,
                     letterSpacing = 1.sp
@@ -270,7 +270,7 @@ private fun LinoHudScreen(
                     containerColor = Color(0xFF26394B),
                     contentColor = PrimaryText
                 ),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(12.dp)
             ) {
                 Text(
                     text = "SALIR DE LINO  ·  AJUSTES DE INICIO",
@@ -379,7 +379,7 @@ private fun LinoHudScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Panel, RoundedCornerShape(14.dp))
+                        .background(Panel, RoundedCornerShape(12.dp))
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -451,7 +451,7 @@ private fun AppRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Panel, RoundedCornerShape(13.dp))
+            .background(Panel, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(start = 15.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -459,7 +459,7 @@ private fun AppRow(
         Surface(
             modifier = Modifier.size(38.dp),
             color = Color(0xFF1B3448),
-            shape = RoundedCornerShape(11.dp)
+            shape = RoundedCornerShape(10.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(

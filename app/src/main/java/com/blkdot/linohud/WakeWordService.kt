@@ -17,13 +17,16 @@ import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
 
 /**
- * User-enabled foreground wake-word listener. Uses only Android on-device speech recognition;
- * it never silently falls back to a network recognizer.
+ * User-enabled foreground wake-word listener. Prefers Android on-device recognition.
+ * If the on-device recognizer is unavailable or disconnects, it falls back to the
+ * Android system recognizer with EXTRA_PREFER_OFFLINE (a preference, not a guarantee).
  */
 class WakeWordService : Service() {
     private var recognizer: SpeechRecognizer? = null
     private var recognitionActive = false
     private var serviceStopping = false
+    private var usingOnDeviceRecognizer = true
+    private var consecutiveErrors = 0
     private val handler = Handler(Looper.getMainLooper())
     private var restartRunnable: Runnable? = null
     private val channelId = "lino_wake_word"
@@ -45,13 +48,15 @@ class WakeWordService : Service() {
         }
         serviceStopping = false
         startForeground(NOTIFICATION_ID, buildNotification("Escuchando la palabra «Lino»"))
-        if (!SpeechRecognizer.isRecognitionAvailable(this) ||
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-            updateNotification("El reconocimiento de voz sin conexión no está disponible en este dispositivo.")
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            updateNotification("El servicio de reconocimiento de voz de Android no está disponible.")
             stopSelf()
             return START_NOT_STICKY
         }
+        usingOnDeviceRecognizer =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+        consecutiveErrors = 0
         startRecognition()
         return START_NOT_STICKY
     }
@@ -60,7 +65,20 @@ class WakeWordService : Service() {
         if (recognitionActive) return
         recognitionActive = true
         recognizer?.destroy()
-        recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+        recognizer = try {
+            if (usingOnDeviceRecognizer &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                usingOnDeviceRecognizer = false
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
+        } catch (_: Exception) {
+            recognitionActive = false
+            scheduleRestart(null, 1500L)
+            return
+        }
         recognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) { }
             override fun onBeginningOfSpeech() {}
@@ -72,10 +90,17 @@ class WakeWordService : Service() {
                     stopSelf()
                     return
                 }
+                consecutiveErrors++
+                if (usingOnDeviceRecognizer &&
+                    (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED || consecutiveErrors >= 3)) {
+                    usingOnDeviceRecognizer = false
+                    updateNotification("Reiniciando el reconocimiento de voz de Android…")
+                }
                 scheduleRestart(error)
             }
             override fun onResults(results: Bundle?) {
                 recognitionActive = false
+                consecutiveErrors = 0
                 val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()?.lowercase().orEmpty()
                 val wakeMatch = Regex("\\blino\\b", RegexOption.IGNORE_CASE).find(heard)

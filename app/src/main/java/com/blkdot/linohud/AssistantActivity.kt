@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -200,7 +201,14 @@ class AssistantActivity : ComponentActivity() {
 
     private fun finishVoiceCaptureAndRearm() {
         stopVoiceCapture()
-        armWakeWordListener()
+        rearmWakeWordListenerDelayed()
+    }
+
+    private fun rearmWakeWordListenerDelayed() {
+        lifecycleScope.launch {
+            delay(400)
+            armWakeWordListener()
+        }
     }
 
     private fun pauseWakeWordListener() {
@@ -340,7 +348,7 @@ class AssistantActivity : ComponentActivity() {
             draft.value = ""
             chat.value = chat.value + ChatLine("user", prompt) + ChatLine("assistant", commandResult)
             status.value = "Orden del sistema procesada localmente."
-            armWakeWordListener()
+            rearmWakeWordListenerDelayed()
             return
         }
         val activeEngine = engine
@@ -404,7 +412,7 @@ class AssistantActivity : ComponentActivity() {
                 status.value = error.message ?: "Se produjo un error al generar la respuesta."
             } finally {
                 busy.value = false
-                armWakeWordListener()
+                rearmWakeWordListenerDelayed()
             }
         }
     }

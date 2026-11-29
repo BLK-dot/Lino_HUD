@@ -3,6 +3,8 @@ name: Build Lino HUD APK
 on:
   push:
     branches: [ "main" ]
+  pull_request:
+    branches: [ "main", "feature/vosk-offline-voice" ]
   workflow_dispatch:
 
 permissions:

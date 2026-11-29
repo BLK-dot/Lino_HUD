@@ -48,7 +48,7 @@ private val HudPalettes = listOf(
 )
 private data class AppEntry(val label:String,val packageName:String,val usageMillis:Long=0L)
 private enum class AppSection(val title:String){ FAVORITES("FAVORITOS"), MOST_USED("HISTORIAL"), ALL("APPS") }
-private enum class HudPage { HOME, SEARCH, APPS, SYSTEM, FAVORITES, HISTORY, SETTINGS }
+private enum class HudPage { HOME, SEARCH, APPS, SYSTEM, HISTORY, SETTINGS }
 
 class MainActivity : ComponentActivity() {
  private val installedApps=mutableStateOf<List<AppEntry>>(emptyList())
@@ -124,7 +124,7 @@ private fun LinoHudScreen(
   else list.sortedBy{it.label.lowercase()}
  }
  val used=apps.filter{it.usageMillis>0}.sortedByDescending{it.usageMillis}.take(10)
- val shown=when(page){HudPage.FAVORITES->favApps;HudPage.HISTORY->used;HudPage.SEARCH->apps.filter{it.label.contains(search,true)};HudPage.APPS->apps;else->emptyList()}
+ val shown=when(page){HudPage.HISTORY->used;HudPage.SEARCH->apps.filter{it.label.contains(search,true)};HudPage.APPS->apps;else->emptyList()}
  Surface(Modifier.fillMaxSize(),color=Color(p.background)){
   Box(Modifier.fillMaxSize()) {
    HudBackdrop(p, themeIndex, Modifier.fillMaxSize())
@@ -155,7 +155,7 @@ private fun LinoHudScreen(
       }
       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
        HudAction("⚙","Sistema",p,Modifier.weight(1f),onOpenSystem)
-       HudAction("☆","Favoritos",p,Modifier.weight(1f)){page=HudPage.FAVORITES}
+       HudAction("☷","Ajustes",p,Modifier.weight(1f)){page=HudPage.SETTINGS}
       }
      }
     } else {
@@ -163,20 +163,13 @@ private fun LinoHudScreen(
       HudAction("◎","Buscar",p,Modifier.weight(1f)){page=HudPage.SEARCH}
       HudAction("▦","Apps",p,Modifier.weight(1f)){page=HudPage.APPS}
       HudAction("⚙","Sistema",p,Modifier.weight(1f),onOpenSystem)
-      HudAction("☆","Favoritos",p,Modifier.weight(1f)){page=HudPage.FAVORITES}
-     }
-    }
-    if(themeIndex==2){
-     Spacer(Modifier.height(8.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-      HudAction("◷","Historial",p,Modifier.weight(1f)){page=HudPage.HISTORY}
       HudAction("☷","Ajustes",p,Modifier.weight(1f)){page=HudPage.SETTINGS}
      }
-    } else {
-     Spacer(Modifier.height(8.dp))
-     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-      HudAction("◷","Historial",p,Modifier.weight(1f)){page=HudPage.HISTORY}
-      Spacer(Modifier.weight(3f))
-     }
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+     HudAction("◷","Historial",p,Modifier.weight(1f)){page=HudPage.HISTORY}
+     Spacer(Modifier.weight(3f))
     }
 
     Spacer(Modifier.height(14.dp))
@@ -202,7 +195,7 @@ private fun LinoHudScreen(
    } else {
     Spacer(Modifier.height(14.dp))
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-     Text(when(page){HudPage.SEARCH->"BUSCAR";HudPage.APPS->"APLICACIONES";HudPage.SYSTEM->"SISTEMA";HudPage.FAVORITES->"FAVORITOS";HudPage.HISTORY->"HISTORIAL";HudPage.SETTINGS->"PERSONALIZACIÓN";else->"LINO"},color=Color(p.accent),fontSize=17.sp,fontWeight=FontWeight.Bold)
+     Text(when(page){HudPage.SEARCH->"BUSCAR";HudPage.APPS->"APLICACIONES";HudPage.SYSTEM->"SISTEMA";HudPage.HISTORY->"HISTORIAL";HudPage.SETTINGS->"PERSONALIZACIÓN";else->"LINO"},color=Color(p.accent),fontSize=17.sp,fontWeight=FontWeight.Bold)
      Text("←",Modifier.clickable{page=HudPage.HOME}.padding(8.dp),color=Color(p.primaryText),fontSize=22.sp)
     }
     Spacer(Modifier.height(12.dp))

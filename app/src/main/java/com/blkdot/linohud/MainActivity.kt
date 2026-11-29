@@ -119,7 +119,9 @@ private fun LinoHudScreen(
  val used=apps.filter{it.usageMillis>0}.sortedByDescending{it.usageMillis}.take(10)
  val shown=when(page){HudPage.FAVORITES->favApps;HudPage.HISTORY->used;HudPage.SEARCH->apps.filter{it.label.contains(search,true)};HudPage.APPS->apps;else->emptyList()}
  Surface(Modifier.fillMaxSize(),color=Color(p.background)){
-  Column(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally){
+  Box(Modifier.fillMaxSize()) {
+   HudBackdrop(p, themeIndex, Modifier.fillMaxSize())
+   Column(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally){
    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
     Text("23:47",color=Color(p.primaryText),fontSize=12.sp)
     Text("◈  ▴  92%",color=Color(p.primaryText),fontSize=12.sp)
@@ -188,6 +190,22 @@ private fun LinoHudScreen(
     }
     Text("☰",Modifier.clickable{page=HudPage.SETTINGS}.padding(8.dp),color=Color(p.primaryText),fontSize=22.sp)
    }
+   }
+  }
+ }
+}
+
+@Composable
+private fun HudBackdrop(p:HudPalette,themeIndex:Int,modifier:Modifier=Modifier){
+ Canvas(modifier){
+  val accent=Color(p.accent)
+  val w=size.width; val h=size.height
+  when(themeIndex){
+   0->{ for(i in 0..5){ val y=h*(.12f+i*.15f); drawLine(accent.copy(alpha=.12f),androidx.compose.ui.geometry.Offset(0f,y),androidx.compose.ui.geometry.Offset(w*.22f,y-h*.09f),2.dp.toPx()); drawLine(accent.copy(alpha=.16f),androidx.compose.ui.geometry.Offset(w,y+h*.03f),androidx.compose.ui.geometry.Offset(w*.78f,y-h*.08f),2.dp.toPx()) } }
+   1->{ for(i in 0..7){drawCircle(accent.copy(alpha=.05f),radius=(w*.12f+i*w*.09f),center=androidx.compose.ui.geometry.Offset(w*.5f,h*.48f),style=Stroke(width=2.dp.toPx()))} }
+   2->{ for(i in 0..11){val y=h*i/12f;drawLine(accent.copy(alpha=.13f),androidx.compose.ui.geometry.Offset(0f,y),androidx.compose.ui.geometry.Offset(w,y),1.dp.toPx())};for(i in 0..7){val x=w*i/7f;drawLine(accent.copy(alpha=.08f),androidx.compose.ui.geometry.Offset(x,0f),androidx.compose.ui.geometry.Offset(x,h),1.dp.toPx())};drawCircle(accent.copy(alpha=.16f),radius=w*.37f,center=androidx.compose.ui.geometry.Offset(w*.5f,h*.25f),style=Stroke(width=2.dp.toPx()))}
+   3->{val path=Path().apply{moveTo(w*.55f,0f);lineTo(w*.9f,0f);lineTo(w*.35f,h*.45f);lineTo(0f,h*.45f);close()};drawPath(path,accent.copy(alpha=.08f));val lower=Path().apply{moveTo(w*.75f,h);lineTo(w,h*.78f);lineTo(w,h);close()};drawPath(lower,accent.copy(alpha=.1f))}
+   else->{for(i in 0..5){drawCircle(accent.copy(alpha=.16f/(i+1)),radius=w*(.12f+i*.13f),center=androidx.compose.ui.geometry.Offset(w*.5f,h*.42f),style=Stroke(width=(2+i).dp.toPx()))};drawCircle(Color(0xFF4D70FF).copy(alpha=.12f),radius=w*.32f,center=androidx.compose.ui.geometry.Offset(w*.12f,h*.78f))}
   }
  }
 }

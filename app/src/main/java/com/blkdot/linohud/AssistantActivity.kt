@@ -110,7 +110,7 @@ class AssistantActivity : ComponentActivity() {
             }
         }
         if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_WORD, false)) {
-            window.decorView.post { requestVoiceInput() }
+            window.decorView.post { prepareModel { requestVoiceInput() } }
         }
     }
 
@@ -118,7 +118,7 @@ class AssistantActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_WORD, false)) {
-            window.decorView.post { requestVoiceInput() }
+            window.decorView.post { prepareModel { requestVoiceInput() } }
         }
     }
 
@@ -217,24 +217,43 @@ class AssistantActivity : ComponentActivity() {
     }
 
     private fun prepareModel() {
-        if (busy.value || importing.value || engineReady.value) return
+        initializeModel()
+    }
+
+    /**
+     * Initializes Gemma once. The optional callback is used by wake-word activation
+     * so speech capture starts only after model initialization has completed.
+     * System commands remain available even if the local model is not installed.
+     */
+    private fun initializeModel(onComplete: (() -> Unit)? = null) {
+        if (engineReady.value) {
+            onComplete?.invoke()
+            return
+        }
+        if (busy.value || importing.value) {
+            status.value = "Lino está ocupado preparando el modelo. Vuelva a activar la palabra «Lino» en unos segundos."
+            onComplete?.invoke()
+            return
+        }
         if (!modelFile.isFile) {
-            status.value = "Primero debe importar el archivo del modelo."
+            status.value = "No se ha encontrado Gemma. Podré ejecutar órdenes directas del sistema, pero para conversar debe importar e iniciar el modelo."
+            onComplete?.invoke()
             return
         }
         lifecycleScope.launch {
             busy.value = true
-            status.value = "Cargando Gemma en el dispositivo. La primera carga puede tardar."
+            status.value = "Activación detectada. Preparando Gemma automáticamente…"
             try {
                 val candidate = LocalAssistantEngine(modelFile, cacheDir)
                 candidate.initialize()
                 engine = candidate
                 engineReady.value = true
-                status.value = "Lino está preparado. Gemma funciona en local; las búsquedas web usan DuckDuckGo."
+                status.value = "Gemma está preparado. Ya puede hablar con Lino."
             } catch (error: Exception) {
                 status.value = error.message ?: "No se pudo iniciar el motor local."
             } finally {
                 busy.value = false
+                onComplete?.invoke()
             }
         }
     }

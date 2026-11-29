@@ -218,15 +218,13 @@ private fun LinoHudScreen(
     }
    }
    val micTransition = rememberInfiniteTransition()
-   val micScale by micTransition.animateFloat(initialValue=1f,targetValue=1.08f,animationSpec=infiniteRepeatable(animation=tween(durationMillis=850),repeatMode=RepeatMode.Reverse))
-   val micAlpha by micTransition.animateFloat(initialValue=.78f,targetValue=1f,animationSpec=infiniteRepeatable(animation=tween(durationMillis=850),repeatMode=RepeatMode.Reverse))
-   Row(Modifier.fillMaxWidth().padding(bottom=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-    Spacer(Modifier.weight(1f))
-    Box(Modifier.size(92.dp).graphicsLayer{scaleX=micScale;scaleY=micScale;alpha=micAlpha}.clip(CircleShape).background(Color(p.panel)).clickable{onOpenAssistant()},contentAlignment=Alignment.Center){
+   val micScale by micTransition.animateFloat(initialValue=1f,targetValue=if(wakeListening)1.08f else 1f,animationSpec=infiniteRepeatable(animation=tween(durationMillis=850),repeatMode=RepeatMode.Reverse))
+   val micAlpha by micTransition.animateFloat(initialValue=1f,targetValue=if(wakeListening).78f else 1f,animationSpec=infiniteRepeatable(animation=tween(durationMillis=850),repeatMode=RepeatMode.Reverse))
+   Box(Modifier.fillMaxWidth().padding(bottom=6.dp)){
+    Box(Modifier.align(Alignment.Center).size(92.dp).graphicsLayer{scaleX=micScale;scaleY=micScale;alpha=micAlpha}.clip(CircleShape).background(Color(p.panel)).clickable{onOpenAssistant()},contentAlignment=Alignment.Center){
      Box(Modifier.size(82.dp).clip(CircleShape).background(Color(p.accent).copy(alpha=.13f)),contentAlignment=Alignment.Center){Text("🎙",color=Color(p.accent),fontSize=36.sp)}
     }
-    Spacer(Modifier.weight(1f))
-    Text("☰",Modifier.clickable{page=HudPage.SETTINGS}.padding(8.dp),color=Color(p.primaryText),fontSize=22.sp)
+    Text("☰",Modifier.align(Alignment.CenterEnd).clickable{page=HudPage.SETTINGS}.padding(8.dp),color=Color(p.primaryText),fontSize=22.sp)
    }
    }
   }

@@ -53,11 +53,25 @@ import org.vosk.android.RecognitionListener as VoskRecognitionListener
 import org.vosk.android.SpeechService
 import org.json.JSONObject
 
-private val AssistantBackground = Color(0xFF080D16)
-private val AssistantPanel = Color(0xFF111B2A)
-private val AssistantAccent = Color(0xFF42C8F5)
-private val AssistantMuted = Color(0xFF91A4B8)
-private val AssistantText = Color(0xFFEAF4FC)
+private data class AssistantPalette(
+    val name: String,
+    val background: Color,
+    val panel: Color,
+    val accent: Color,
+    val muted: Color,
+    val text: Color,
+    val userBubble: Color,
+    val cornerDp: Int,
+    val tagline: String
+)
+
+private val AssistantPalettes = listOf(
+    AssistantPalette("OBSIDIAN", Color(0xFF0B0B0D), Color(0xFF171719), Color(0xFFB8F36B), Color(0xFF9A9AA2), Color(0xFFF3F3EF), Color(0xFF344522), 12, "QUIET MODE · READY"),
+    AssistantPalette("AURORA", Color(0xFF07131A), Color(0xFF102B33), Color(0xFF55E6D0), Color(0xFF92B8BD), Color(0xFFE8FFFF), Color(0xFF17443F), 22, "AURORA LINK · ACTIVE"),
+    AssistantPalette("CYBERDECK", Color(0xFF030806), Color(0xFF09150F), Color(0xFF54FF8A), Color(0xFF77A58A), Color(0xFFD8FFE5), Color(0xFF123A23), 5, "CORE ONLINE // 01"),
+    AssistantPalette("SOLAR", Color(0xFFF2EFE7), Color(0xFFFFFFFF), Color(0xFFB95F32), Color(0xFF756E64), Color(0xFF24231F), Color(0xFFF0D8C9), 16, "YOUR DAY, IN ORDER"),
+    AssistantPalette("ORBIT", Color(0xFF0A0618), Color(0xFF17102A), Color(0xFFC18CFF), Color(0xFFA99BC4), Color(0xFFF4EDFF), Color(0xFF39234F), 24, "ORBITAL SYSTEM · ONLINE")
+)
 
 private data class ChatLine(val role: String, val text: String)
 
@@ -97,9 +111,15 @@ class AssistantActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         modelReady.value = modelFile.isFile && modelFile.length() > 500_000_000L
+        val hudPreferences = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE)
+        val selectedTheme = hudPreferences.getInt("hud_theme_index", 0).coerceIn(0, AssistantPalettes.lastIndex)
+        val showBrand = hudPreferences.getBoolean("show_brand_name", true)
         setContent {
+            val assistantPalette = AssistantPalettes[selectedTheme]
             MaterialTheme {
                 AssistantConversationScreen(
+                    palette = assistantPalette,
+                    showBrand = showBrand,
                     messages = chat.value,
                     draft = draft.value,
                     status = status.value,
@@ -420,7 +440,7 @@ class AssistantActivity : ComponentActivity() {
             try {
                 val deterministic = AssistantTools.deterministicAnswer(prompt)
                 if (deterministic != null) {
-                    appendAssistantText(deterministic)
+                    appendassistantText(deterministic)
                     status.value = "Respuesta calculada con herramientas locales."
                     return@launch
                 }
@@ -436,7 +456,7 @@ class AssistantActivity : ComponentActivity() {
                         emptyList()
                     }
                     if (sources.isEmpty()) {
-                        appendAssistantText("No he podido recuperar resultados web para verificar esta pregunta. No voy a inventar una respuesta.")
+                        appendassistantText("No he podido recuperar resultados web para verificar esta pregunta. No voy a inventar una respuesta.")
                         status.value = "Búsqueda sin resultados; respuesta no verificada."
                         return@launch
                     }
@@ -452,7 +472,7 @@ class AssistantActivity : ComponentActivity() {
                 val generatedText = StringBuilder()
                 activeEngine.sendMessage(modelPrompt) { chunk ->
                     generatedText.append(chunk)
-                    runOnUiThread { appendAssistantText(chunk) }
+                    runOnUiThread { appendassistantText(chunk) }
                 }
 
                 // LiteRT can complete a stream without yielding usable text.
@@ -462,7 +482,7 @@ class AssistantActivity : ComponentActivity() {
                         val excerpt = result.snippet.trim().ifBlank { "El resultado no incluye un extracto." }
                         "• ${result.title}: ${excerpt}"
                     }
-                    appendAssistantText(
+                    appendassistantText(
                         "He encontrado estos resultados, pero el modelo no ha generado una respuesta. " +
                             "No voy a inventar una conclusión. Esto es lo que muestran los extractos:\\n\\n" +
                             evidenceFallback
@@ -473,7 +493,7 @@ class AssistantActivity : ComponentActivity() {
                 if (sources.isNotEmpty()) {
                     val sourceText = "\n\nFuentes consultadas:\n" +
                         sources.joinToString("\n") { "• ${it.title} — ${it.url}" }
-                    appendAssistantText(sourceText)
+                    appendassistantText(sourceText)
                     status.value = "Respuesta generada localmente con resultados de DuckDuckGo."
                 } else {
                     status.value = "Respuesta generada localmente. No se han adjuntado fuentes web."
@@ -487,7 +507,7 @@ class AssistantActivity : ComponentActivity() {
         }
     }
 
-    private fun appendAssistantText(chunk: String) {
+    private fun appendassistantText(chunk: String) {
         val current = chat.value.toMutableList()
         if (current.isNotEmpty() && current.last().role == "assistant") {
             val last = current.last()
@@ -506,6 +526,8 @@ class AssistantActivity : ComponentActivity() {
 
 @Composable
 private fun AssistantConversationScreen(
+    palette: AssistantPalette,
+    showBrand: Boolean,
     messages: List<ChatLine>,
     draft: String,
     status: String,
@@ -523,7 +545,12 @@ private fun AssistantConversationScreen(
     onImportModel: () -> Unit,
     onBack: () -> Unit
 ) {
-    Surface(modifier = Modifier.fillMaxSize(), color = AssistantBackground) {
+    val assistantBackground = palette.background
+    val assistantPanel = palette.panel
+    val assistantAccent = palette.accent
+    val assistantMuted = palette.muted
+    val assistantText = palette.text
+    Surface(modifier = Modifier.fillMaxSize(), color = assistantBackground) {
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -534,60 +561,64 @@ private fun AssistantConversationScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("LINO", color = AssistantText, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
-                    Text("ASISTENTE LOCAL", color = AssistantAccent, fontSize = 10.sp, letterSpacing = 2.sp)
+                    if (showBrand) {
+                        Text(if (palette.name == "CYBERDECK") "LINO // CORE" else "LINO", color = assistantText, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
+                    } else {
+                        Text("ASISTENTE", color = assistantText, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                    }
+                    Text(palette.tagline, color = assistantAccent, fontSize = 10.sp, letterSpacing = 2.sp)
                 }
                 Button(
                     onClick = onBack,
-                    colors = ButtonDefaults.buttonColors(containerColor = AssistantPanel, contentColor = AssistantText)
+                    colors = ButtonDefaults.buttonColors(containerColor = assistantPanel, contentColor = assistantText)
                 ) { Text("VOLVER") }
             }
 
             if (!modelReady) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().background(AssistantPanel, RoundedCornerShape(14.dp)).padding(14.dp),
+                    modifier = Modifier.fillMaxWidth().background(assistantPanel, RoundedCornerShape(palette.cornerDp.dp)).padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("MODELO NO INSTALADO", color = AssistantAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("MODELO NO INSTALADO", color = assistantAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text(
                         "Gemma 3 1B INT4 ocupa aproximadamente 584 MB. Por licencia, el modelo no se incluye en la APK.",
-                        color = AssistantText, fontSize = 13.sp
+                        color = assistantText, fontSize = 13.sp
                     )
                     Text(
                         "El archivo esperado se llama gemma3-1b-it-int4.litertlm. El repositorio exige revisar sus condiciones antes de acceder al archivo. Si no tiene capacidad legal para aceptar esos términos, un adulto responsable debe revisarlos y gestionar el acceso.",
-                        color = AssistantMuted, fontSize = 11.sp
+                        color = assistantMuted, fontSize = 11.sp
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onOpenTerms, colors = ButtonDefaults.buttonColors(containerColor = AssistantPanel)) {
-                            Text("LICENCIA", color = AssistantAccent, fontSize = 10.sp)
+                        Button(onClick = onOpenTerms, colors = ButtonDefaults.buttonColors(containerColor = assistantPanel)) {
+                            Text("LICENCIA", color = assistantAccent, fontSize = 10.sp)
                         }
-                        Button(onClick = onOpenModelInfo, colors = ButtonDefaults.buttonColors(containerColor = AssistantAccent)) {
-                            Text("FICHA OFICIAL", color = AssistantBackground, fontSize = 10.sp)
+                        Button(onClick = onOpenModelInfo, colors = ButtonDefaults.buttonColors(containerColor = assistantAccent)) {
+                            Text("FICHA OFICIAL", color = assistantBackground, fontSize = 10.sp)
                         }
                     }
                     Button(
                         onClick = onImportModel,
                         enabled = !importing,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = AssistantAccent, contentColor = AssistantBackground)
+                        colors = ButtonDefaults.buttonColors(containerColor = assistantAccent, contentColor = assistantBackground)
                     ) { Text(if (importing) "IMPORTANDO…" else "IMPORTAR ARCHIVO DEL MODELO") }
                     if (importing) {
-                        CircularProgressIndicator(progress = { importProgress }, color = AssistantAccent)
+                        CircularProgressIndicator(progress = { importProgress }, color = assistantAccent)
                     }
                 }
             } else {
                 Row(
-                    modifier = Modifier.fillMaxWidth().background(AssistantPanel, RoundedCornerShape(12.dp)).padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().background(assistantPanel, RoundedCornerShape(palette.cornerDp.dp)).padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("GEMMA 3 1B · INSTALADO", color = AssistantAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("GEMMA 3 1B · INSTALADO", color = assistantAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Button(
                         onClick = onPrepareModel,
                         enabled = !busy && !engineReady,
-                        colors = ButtonDefaults.buttonColors(containerColor = AssistantAccent)
+                        colors = ButtonDefaults.buttonColors(containerColor = assistantAccent)
                     ) {
-                        Text(if (engineReady) "MOTOR LISTO" else "INICIAR", color = AssistantBackground, fontSize = 10.sp)
+                        Text(if (engineReady) "MOTOR LISTO" else "INICIAR", color = assistantBackground, fontSize = 10.sp)
                     }
                 }
             }
@@ -600,7 +631,7 @@ private fun AssistantConversationScreen(
                     item {
                         Text(
                             "Gemma genera las respuestas en el dispositivo. Las preguntas que requieren información externa se consultan en DuckDuckGo; solo se envía la consulta de búsqueda.",
-                            color = AssistantMuted, fontSize = 13.sp
+                            color = assistantMuted, fontSize = 13.sp
                         )
                     }
                 }
@@ -613,17 +644,17 @@ private fun AssistantConversationScreen(
                         Text(
                             text = line.text.ifBlank { if (busy && !fromUser) "…" else "" },
                             modifier = Modifier.background(
-                                if (fromUser) Color(0xFF17364A) else AssistantPanel,
-                                RoundedCornerShape(14.dp)
+                                if (fromUser) palette.userBubble else assistantPanel,
+                                RoundedCornerShape(palette.cornerDp.dp)
                             ).padding(12.dp),
-                            color = AssistantText,
+                            color = assistantText,
                             fontSize = 14.sp
                         )
                     }
                 }
             }
 
-            Text(status, color = AssistantMuted, fontSize = 11.sp)
+            Text(status, color = assistantMuted, fontSize = 11.sp)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -633,27 +664,36 @@ private fun AssistantConversationScreen(
                     value = draft,
                     onValueChange = onDraftChange,
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Escriba a Lino…", color = AssistantMuted) },
+                    placeholder = { Text("Escriba a Lino…", color = assistantMuted) },
                     enabled = engineReady && !busy,
                     maxLines = 4,
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = assistantAccent,
+                        unfocusedBorderColor = assistantMuted,
+                        focusedTextColor = assistantText,
+                        unfocusedTextColor = assistantText,
+                        cursorColor = assistantAccent,
+                        focusedContainerColor = assistantPanel,
+                        unfocusedContainerColor = assistantPanel
+                    ),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { onSend() })
                 )
                 Button(
                     onClick = onVoice,
                     enabled = !busy,
-                    colors = ButtonDefaults.buttonColors(containerColor = AssistantPanel, contentColor = AssistantAccent)
+                    colors = ButtonDefaults.buttonColors(containerColor = assistantPanel, contentColor = assistantAccent)
                 ) { Text("MIC", fontSize = 10.sp) }
                 Button(
                     onClick = onSend,
                     enabled = engineReady && !busy && draft.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = AssistantAccent, contentColor = AssistantBackground)
+                    colors = ButtonDefaults.buttonColors(containerColor = assistantAccent, contentColor = assistantBackground)
                 ) { Text("ENVIAR", fontSize = 10.sp) }
             }
             if (busy) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircularProgressIndicator(modifier = Modifier.height(16.dp), strokeWidth = 2.dp, color = AssistantAccent)
-                    Text("Procesando en el dispositivo…", color = AssistantMuted, fontSize = 10.sp)
+                    CircularProgressIndicator(modifier = Modifier.height(16.dp), strokeWidth = 2.dp, color = assistantAccent)
+                    Text("Procesando en el dispositivo…", color = assistantMuted, fontSize = 10.sp)
                 }
             }
         }

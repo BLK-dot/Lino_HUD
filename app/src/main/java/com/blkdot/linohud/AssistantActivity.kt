@@ -204,6 +204,9 @@ class AssistantActivity : ComponentActivity() {
     }
 
     private fun pauseWakeWordListener() {
+        val enabled = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE)
+            .getBoolean("wake_word_enabled", false)
+        if (!enabled) return
         runCatching {
             startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_PAUSE_LISTENING))
         }

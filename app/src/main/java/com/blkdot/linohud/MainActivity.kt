@@ -91,11 +91,23 @@ class MainActivity : ComponentActivity() {
                     hasUsageAccess = hasUsageAccess.value,
                     greeting = greeting.value,
                     wakeListening = wakeListening.value,
+                    themeIndex = hudIndex.value,
+                    showBrand = showBrand.value,
                     onOpenApp = ::openApp,
                     onToggleFavorite = ::toggleFavorite,
                     onRequestUsageAccess = ::openUsageAccessSettings,
                     onEmergencyExit = ::openHomeSettings,
                     onToggleWakeWord = ::toggleWakeWord,
+                    onSelectTheme = { index ->
+                        val safe = index.coerceIn(0, HudPalettes.lastIndex)
+                        hudIndex.value = safe
+                        getSharedPreferences("lino_hud_preferences", MODE_PRIVATE).edit().putInt("hud_theme_index", safe).apply()
+                    },
+                    onToggleBrand = {
+                        val updated = !showBrand.value
+                        showBrand.value = updated
+                        getSharedPreferences("lino_hud_preferences", MODE_PRIVATE).edit().putBoolean("show_brand_name", updated).apply()
+                    },
                     onOpenAssistant = { startActivity(Intent(this, AssistantActivity::class.java)) }
                 )
             }
@@ -218,13 +230,18 @@ private fun LinoHudScreen(
     hasUsageAccess: Boolean,
     greeting: String,
     wakeListening: Boolean,
+    themeIndex: Int,
+    showBrand: Boolean,
     onOpenApp: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onRequestUsageAccess: () -> Unit,
     onEmergencyExit: () -> Unit,
     onToggleWakeWord: () -> Unit,
+    onSelectTheme: (Int) -> Unit,
+    onToggleBrand: () -> Unit,
     onOpenAssistant: () -> Unit
 ) {
+    val palette = HudPalettes[themeIndex.coerceIn(0, HudPalettes.lastIndex)]
     val selectedSection = remember { mutableStateOf(AppSection.FAVORITES) }
     val favoriteApps = apps.filter { it.packageName in favorites }
         .sortedBy { it.label.lowercase() }

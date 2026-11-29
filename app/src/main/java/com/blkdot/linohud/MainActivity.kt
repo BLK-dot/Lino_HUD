@@ -265,19 +265,15 @@ private fun LinoHudScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text(
-                        text = if (showBrand) "LINO" else "",
-                        color = Color(palette.primaryText),
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 5.sp
-                    )
-                    Text(
-                        text = "",
-                        color = Color(palette.accent),
-                        fontSize = 10.sp,
-                        letterSpacing = 2.sp
-                    )
+                    if (showBrand) {
+                        Text(
+                            text = "LINO",
+                            color = Color(palette.primaryText),
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 5.sp
+                        )
+                    }
                 }
                 Text(
                     text = palette.tagline,
@@ -337,21 +333,10 @@ private fun LinoHudScreen(
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
-                    text = "",
-                    color = Color(palette.muted),
-                    fontSize = 10.sp,
-                    letterSpacing = 2.sp
-                )
-                Text(
                     text = "$greeting. ¿En qué puedo ayudarle?",
                     color = Color(palette.primaryText),
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "",
-                    color = Color(palette.muted),
-                    fontSize = 13.sp
                 )
             }
 
@@ -471,13 +456,6 @@ private fun LinoHudScreen(
                 }
             }
 
-            Text(
-                text = "",
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-                color = Color(palette.muted),
-                fontSize = 10.sp,
-                letterSpacing = 1.sp
-            )
         }
     }
 }
@@ -494,7 +472,7 @@ private fun AppRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Panel, RoundedCornerShape(palette.cornerDp.dp))
+            .background(Color(palette.panel), RoundedCornerShape(palette.cornerDp.dp))
             .clickable(onClick = onClick)
             .padding(start = 15.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically

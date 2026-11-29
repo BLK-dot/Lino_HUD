@@ -62,6 +62,8 @@ object AssistantTools {
             return "Pesan lo mismo: un kilo es un kilo. La diferencia está en el volumen y la densidad."
         }
 
+        ArithmeticEvaluator.answer(prompt)?.let { return it }
+
         return null
     }
 

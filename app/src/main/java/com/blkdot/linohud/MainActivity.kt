@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),7106)
   try{val i=Intent(this,WakeWordService::class.java).setAction(WakeWordService.ACTION_START);if(Build.VERSION.SDK_INT>=26)startForegroundService(i)else startService(i);wakeListening.value=true;prefs.edit().putBoolean("wake_word_enabled",true).apply()}catch(_:Exception){wakeListening.value=false}
  }
- override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==7105&&grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED)toggleWakeWord()}
+ override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==7105&&grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED)toggleWakeWord()}
  private fun openUsageAccessSettings(){try{startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}catch(_:ActivityNotFoundException){startActivity(Intent(Settings.ACTION_SETTINGS))}}
  private fun openHomeSettings(){try{startActivity(Intent(Settings.ACTION_HOME_SETTINGS))}catch(_:ActivityNotFoundException){startActivity(Intent(Settings.ACTION_SETTINGS))}}
 }

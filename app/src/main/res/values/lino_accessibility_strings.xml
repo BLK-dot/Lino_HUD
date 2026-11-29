@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lino_accessibility_description">Permite a Lino ejecutar órdenes de navegación y ayudarle a interactuar con las pantallas cuando usted activa expresamente este servicio.</string>
+</resources>

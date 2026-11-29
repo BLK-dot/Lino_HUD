@@ -44,12 +44,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Background = Color(0xFF080D16)
-private val Panel = Color(0xFF111B2A)
-private val Accent = Color(0xFF42C8F5)
-private val Muted = Color(0xFF91A4B8)
-private val PrimaryText = Color(0xFFEAF4FC)
-private val FavoriteColor = Color(0xFFFFD166)
+private data class HudPalette(val name: String, val background: Long, val panel: Long, val accent: Long, val muted: Long, val primaryText: Long, val favorite: Long, val cornerDp: Int, val tagline: String)
+private val HudPalettes = listOf(
+    HudPalette("OBSIDIAN", 0xFF0B0B0D, 0xFF171719, 0xFFB8F36B, 0xFF9A9AA2, 0xFFF3F3EF, 0xFFF5C96A, 8, "QUIET MODE · READY"),
+    HudPalette("AURORA", 0xFF07131A, 0xFF102B33, 0xFF55E6D0, 0xFF92B8BD, 0xFFE8FFFF, 0xFFF6D36B, 22, "AURORA LINK · ACTIVE"),
+    HudPalette("CYBERDECK", 0xFF030806, 0xFF09150F, 0xFF54FF8A, 0xFF77A58A, 0xFFD8FFE5, 0xFFD6FF65, 4, "CORE ONLINE // 01"),
+    HudPalette("SOLAR", 0xFFF2EFE7, 0xFFFFFFFF, 0xFFB95F32, 0xFF756E64, 0xFF24231F, 0xFFD99A36, 12, "YOUR DAY, IN ORDER"),
+    HudPalette("ORBIT", 0xFF0A0618, 0xFF17102A, 0xFFC18CFF, 0xFFA99BC4, 0xFFF4EDFF, 0xFFFF75C8, 24, "ORBITAL SYSTEM · ONLINE")
+)
 
 private data class AppEntry(
     val label: String,
@@ -70,11 +72,16 @@ class MainActivity : ComponentActivity() {
     private val hasUsageAccess = mutableStateOf(false)
     private val greeting = mutableStateOf(currentGreeting())
     private val wakeListening = mutableStateOf(false)
+    private val hudIndex = mutableStateOf(0)
+    private val showBrand = mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         refreshApps()
-        wakeListening.value = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE).getBoolean("wake_word_enabled", false)
+        val preferences = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE)
+        wakeListening.value = preferences.getBoolean("wake_word_enabled", false)
+        hudIndex.value = preferences.getInt("hud_theme_index", 0).coerceIn(0, HudPalettes.lastIndex)
+        showBrand.value = preferences.getBoolean("show_brand_name", true)
         greeting.value = currentGreeting()
         setContent {
             MaterialTheme {
@@ -84,11 +91,23 @@ class MainActivity : ComponentActivity() {
                     hasUsageAccess = hasUsageAccess.value,
                     greeting = greeting.value,
                     wakeListening = wakeListening.value,
+                    themeIndex = hudIndex.value,
+                    showBrand = showBrand.value,
                     onOpenApp = ::openApp,
                     onToggleFavorite = ::toggleFavorite,
                     onRequestUsageAccess = ::openUsageAccessSettings,
                     onEmergencyExit = ::openHomeSettings,
                     onToggleWakeWord = ::toggleWakeWord,
+                    onSelectTheme = { index ->
+                        val safe = index.coerceIn(0, HudPalettes.lastIndex)
+                        hudIndex.value = safe
+                        getSharedPreferences("lino_hud_preferences", MODE_PRIVATE).edit().putInt("hud_theme_index", safe).apply()
+                    },
+                    onToggleBrand = {
+                        val updated = !showBrand.value
+                        showBrand.value = updated
+                        getSharedPreferences("lino_hud_preferences", MODE_PRIVATE).edit().putBoolean("show_brand_name", updated).apply()
+                    },
                     onOpenAssistant = { startActivity(Intent(this, AssistantActivity::class.java)) }
                 )
             }
@@ -211,13 +230,18 @@ private fun LinoHudScreen(
     hasUsageAccess: Boolean,
     greeting: String,
     wakeListening: Boolean,
+    themeIndex: Int,
+    showBrand: Boolean,
     onOpenApp: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onRequestUsageAccess: () -> Unit,
     onEmergencyExit: () -> Unit,
     onToggleWakeWord: () -> Unit,
+    onSelectTheme: (Int) -> Unit,
+    onToggleBrand: () -> Unit,
     onOpenAssistant: () -> Unit
 ) {
+    val palette = HudPalettes[themeIndex.coerceIn(0, HudPalettes.lastIndex)]
     val selectedSection = remember { mutableStateOf(AppSection.FAVORITES) }
     val favoriteApps = apps.filter { it.packageName in favorites }
         .sortedBy { it.label.lowercase() }
@@ -227,7 +251,7 @@ private fun LinoHudScreen(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = Background
+        color = Color(palette.background)
     ) {
         Column(
             modifier = Modifier
@@ -241,36 +265,49 @@ private fun LinoHudScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text(
-                        text = "LINO",
-                        color = PrimaryText,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 5.sp
-                    )
-                    Text(
-                        text = "PERSONAL HUD",
-                        color = Accent,
-                        fontSize = 10.sp,
-                        letterSpacing = 2.sp
-                    )
+                    if (showBrand) {
+                        Text(
+                            text = "LINO",
+                            color = Color(palette.primaryText),
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 5.sp
+                        )
+                    }
                 }
                 Text(
-                    text = "SYSTEM ONLINE",
-                    color = Accent,
+                    text = palette.tagline,
+                    color = Color(palette.accent),
                     fontSize = 10.sp,
                     letterSpacing = 1.sp
                 )
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                HudPalettes.forEachIndexed { index, _ ->
+                    val selected = index == themeIndex
+                    Box(modifier = Modifier.weight(1f)
+                        .background(if (selected) Color(palette.accent).copy(alpha = 0.2f) else Color(palette.panel), RoundedCornerShape(palette.cornerDp.dp))
+                        .clickable { onSelectTheme(index) }.padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text("0" + (index + 1), color = if (selected) Color(palette.accent) else Color(palette.muted), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Text("ESTILO: " + palette.name, color = Color(palette.muted), fontSize = 9.sp, letterSpacing = 1.sp)
+            Button(onClick = onToggleBrand, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(palette.panel)), shape = RoundedCornerShape(palette.cornerDp.dp)) {
+                Text(if (showBrand) "NOMBRE VISIBLE: LINO" else "NOMBRE OCULTO", color = Color(palette.primaryText), fontSize = 10.sp)
             }
 
             Button(
                 onClick = onEmergencyExit,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF26394B),
-                    contentColor = PrimaryText
+                    containerColor = Color(palette.panel),
+                    contentColor = Color(palette.primaryText)
                 ),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(palette.cornerDp.dp)
             ) {
                 Text(
                     text = "SALIR DE LINO  ·  AJUSTES DE INICIO",
@@ -284,8 +321,8 @@ private fun LinoHudScreen(
                 onClick = onToggleWakeWord,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (wakeListening) Color(0xFF31513F) else Panel,
-                    contentColor = PrimaryText
+                    containerColor = if (wakeListening) Color(palette.accent).copy(alpha = 0.22f) else Color(palette.panel),
+                    contentColor = Color(palette.primaryText)
                 )
             ) {
                 Text(if (wakeListening) "DESACTIVAR ACTIVACIÓN «LINO»" else "ACTIVAR PALABRA DE DESPERTAR «LINO»")
@@ -296,21 +333,10 @@ private fun LinoHudScreen(
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
-                    text = "ASISTENTE PERSONAL",
-                    color = Muted,
-                    fontSize = 10.sp,
-                    letterSpacing = 2.sp
-                )
-                Text(
                     text = "$greeting. ¿En qué puedo ayudarle?",
-                    color = PrimaryText,
+                    color = Color(palette.primaryText),
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "Sus aplicaciones, organizadas a su manera.",
-                    color = Muted,
-                    fontSize = 13.sp
                 )
             }
 
@@ -324,8 +350,8 @@ private fun LinoHudScreen(
                         modifier = Modifier
                             .weight(1f)
                             .background(
-                                if (selected) Color(0xFF17364A) else Panel,
-                                RoundedCornerShape(10.dp)
+                                if (selected) Color(palette.accent).copy(alpha = 0.18f) else Color(palette.panel),
+                                RoundedCornerShape(palette.cornerDp.dp)
                             )
                             .clickable { selectedSection.value = section }
                             .padding(vertical = 12.dp),
@@ -333,7 +359,7 @@ private fun LinoHudScreen(
                     ) {
                         Text(
                             text = section.title,
-                            color = if (selected) Accent else Muted,
+                            color = if (selected) Color(palette.accent) else Color(palette.muted),
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.4.sp
@@ -359,7 +385,7 @@ private fun LinoHudScreen(
                         AppSection.MOST_USED -> "USO EN LOS ÚLTIMOS 30 DÍAS"
                         AppSection.ALL -> "LISTADO ALFABÉTICO"
                     },
-                    color = Accent,
+                    color = Color(palette.accent),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp
@@ -370,7 +396,7 @@ private fun LinoHudScreen(
                         AppSection.MOST_USED -> if (hasUsageAccess) "${mostUsedApps.size} aplicaciones" else "Sin permiso"
                         AppSection.ALL -> "${apps.size} disponibles"
                     },
-                    color = Muted,
+                    color = Color(palette.muted),
                     fontSize = 10.sp
                 )
             }
@@ -379,27 +405,27 @@ private fun LinoHudScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Panel, RoundedCornerShape(14.dp))
+                        .background(Color(palette.panel), RoundedCornerShape(palette.cornerDp.dp))
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = "Active el acceso a las estadísticas de uso",
-                        color = PrimaryText,
+                        color = Color(palette.primaryText),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = "Android necesita este permiso especial para que Lino pueda ordenar las aplicaciones por tiempo de uso. Los datos se consultan en el propio dispositivo.",
-                        color = Muted,
+                        color = Color(palette.muted),
                         fontSize = 12.sp
                     )
                     Button(
                         onClick = onRequestUsageAccess,
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                        shape = RoundedCornerShape(10.dp)
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(palette.accent)),
+                        shape = RoundedCornerShape(palette.cornerDp.dp)
                     ) {
-                        Text("ACTIVAR ESTADÍSTICAS", color = Background, fontSize = 11.sp)
+                        Text("ACTIVAR ESTADÍSTICAS", color = Color(palette.background), fontSize = 11.sp)
                     }
                 }
             } else if (visibleApps.isEmpty()) {
@@ -409,7 +435,7 @@ private fun LinoHudScreen(
                         AppSection.MOST_USED -> "Aún no hay datos de uso disponibles. Vuelva a consultar esta sección después de utilizar sus aplicaciones."
                         AppSection.ALL -> "No se han encontrado aplicaciones disponibles."
                     },
-                    color = Muted,
+                    color = Color(palette.muted),
                     fontSize = 13.sp
                 )
             } else {
@@ -423,19 +449,13 @@ private fun LinoHudScreen(
                             isFavorite = app.packageName in favorites,
                             showUsage = selectedSection.value == AppSection.MOST_USED,
                             onClick = { onOpenApp(app.packageName) },
-                            onToggleFavorite = { onToggleFavorite(app.packageName) }
+                            onToggleFavorite = { onToggleFavorite(app.packageName) },
+                            palette = palette
                         )
                     }
                 }
             }
 
-            Text(
-                text = "LINO HUD  ·  LAUNCHER INICIAL",
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-                color = Muted,
-                fontSize = 10.sp,
-                letterSpacing = 1.sp
-            )
         }
     }
 }
@@ -446,25 +466,26 @@ private fun AppRow(
     isFavorite: Boolean,
     showUsage: Boolean,
     onClick: () -> Unit,
-    onToggleFavorite: () -> Unit
+    onToggleFavorite: () -> Unit,
+    palette: HudPalette
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Panel, RoundedCornerShape(13.dp))
+            .background(Color(palette.panel), RoundedCornerShape(palette.cornerDp.dp))
             .clickable(onClick = onClick)
             .padding(start = 15.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
             modifier = Modifier.size(38.dp),
-            color = Color(0xFF1B3448),
-            shape = RoundedCornerShape(11.dp)
+            color = Color(palette.accent).copy(alpha = 0.14f),
+            shape = RoundedCornerShape(palette.cornerDp.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = app.label.take(1).uppercase(),
-                    color = Accent,
+                    color = Color(palette.accent),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -474,14 +495,14 @@ private fun AppRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = app.label,
-                color = PrimaryText,
+                color = Color(palette.primaryText),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium
             )
             if (showUsage) {
                 Text(
                     text = formatUsage(app.usageMillis),
-                    color = Muted,
+                    color = Color(palette.muted),
                     fontSize = 10.sp
                 )
             }
@@ -491,7 +512,7 @@ private fun AppRow(
             modifier = Modifier
                 .clickable(onClick = onToggleFavorite)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
-            color = if (isFavorite) FavoriteColor else Muted,
+            color = if (isFavorite) Color(palette.favorite) else Color(palette.muted),
             fontSize = 22.sp
         )
     }

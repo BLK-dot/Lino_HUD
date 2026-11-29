@@ -74,3 +74,25 @@ Important limitations:
 - The accessibility service currently implements global navigation actions only. It does not yet tap arbitrary controls, type into other apps, or automate app-specific workflows.
 - Android restricts direct modification of protected settings and background execution. Lino must use supported intents, user-granted permissions and system confirmation screens.
 - Accessibility access is powerful and must remain opt-in, visible to the user and limited to the requested actions.
+
+## Offline Spanish speech recognition (Vosk experiment)
+
+The feature/vosk-offline-voice branch replaces Android's repeated SpeechRecognizer sessions with Vosk's continuous Android audio service for both wake-word detection and chat transcription.
+
+- Runtime library: com.alphacephei:vosk-android:0.3.75 with JNA 5.18.1.
+- Model: official vosk-model-small-es-0.42 (approximately 39 MB compressed, Apache 2.0).
+- The model is downloaded on first voice activation and extracted into app-private storage. It is not bundled into the APK.
+- Recognition runs locally after model installation. Voice audio and transcribed commands are not uploaded.
+- The listener waits for a complete utterance before consuming the wake phrase, so a command spoken immediately after Lino is less likely to be cut off.
+- The model is a general Spanish recognizer, not a speaker-adapted model. It does not learn a user's voiceprint or update its acoustic weights from conversations.
+
+Validation still required on the Nothing Phone (3):
+1. First-run download, interrupted-download recovery and model extraction.
+2. Recognition while charging and unplugged; verify selected microphone and audio quality.
+3. Wake phrase detection across distance, background noise and normal speech.
+4. Full command transcription after Lino without clipping the remainder.
+5. AudioRecord ownership and shutdown when entering/leaving chat.
+6. CPU, RAM, battery and thermal impact during extended listening.
+7. Verify that Android microphone permission revocation and foreground-service restrictions fail safely.
+
+Voice personalization should initially store only user-approved command aliases and corrections in app-private storage. Raw voice recordings should not be retained by default. Speaker-specific acoustic training would require a separate, properly licensed training pipeline and is not part of this branch.

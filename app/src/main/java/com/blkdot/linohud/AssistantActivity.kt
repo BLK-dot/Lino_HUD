@@ -63,6 +63,8 @@ private data class ChatLine(val role: String, val text: String)
 
 class AssistantActivity : ComponentActivity() {
 
+    companion object { const val EXTRA_START_VOICE_CAPTURE = "com.blkdot.linohud.EXTRA_START_VOICE_CAPTURE" }
+
     private val chat = mutableStateOf<List<ChatLine>>(emptyList())
     private val draft = mutableStateOf("")
     private val status = mutableStateOf("Gemma responde en local. Las consultas de información externa se envían a DuckDuckGo.")
@@ -133,6 +135,10 @@ class AssistantActivity : ComponentActivity() {
     }
 
     private fun handleWakeWordIntent(source: Intent) {
+        if (source.getBooleanExtra(EXTRA_START_VOICE_CAPTURE, false)) {
+            initializeModel { requestVoiceInput() }
+            return
+        }
         if (!source.getBooleanExtra(WakeWordService.EXTRA_WAKE_WORD, false)) {
             initializeModel()
             return

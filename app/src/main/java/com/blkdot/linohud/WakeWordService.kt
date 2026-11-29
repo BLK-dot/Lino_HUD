@@ -88,6 +88,9 @@ class WakeWordService : Service() {
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() { }
             override fun onError(error: Int) {
+                // cancel()/destroy() after a successful partial match may itself
+                // produce an error callback. Do not restart the listener then.
+                if (recognitionHandled || serviceStopping) return
                 if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                     stopSelf()
                     return
@@ -101,12 +104,13 @@ class WakeWordService : Service() {
                 scheduleRestart(error)
             }
             override fun onResults(results: Bundle?) {
+                if (recognitionHandled || serviceStopping) return
                 recognitionActive = false
                 consecutiveErrors = 0
                 val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull().orEmpty()
                 if (!handleRecognizedText(heard)) {
-                    scheduleRestart(null, 350L)
+                    scheduleRestart(null, 1000L)
                 }
             }
             override fun onPartialResults(partialResults: Bundle?) {
@@ -172,10 +176,10 @@ class WakeWordService : Service() {
         restartRunnable?.let(handler::removeCallbacks)
         val delay = delayOverride ?: when (error) {
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
-            SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> 1200L
+            SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> 2500L
             SpeechRecognizer.ERROR_NO_MATCH,
-            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 400L
-            else -> 900L
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 1000L
+            else -> 1600L
         }
         val task = Runnable {
             restartRunnable = null

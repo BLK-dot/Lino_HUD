@@ -14,6 +14,11 @@ import android.provider.Settings
 import java.util.Calendar
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,6 +37,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -81,7 +87,7 @@ class MainActivity : ComponentActivity() {
     onSelectTheme={ i-> val safe=i.coerceIn(0,HudPalettes.lastIndex); hudIndex.value=safe; prefs.edit().putInt("hud_theme_index",safe).apply() },
     onToggleBrand={ val next=!showBrand.value; showBrand.value=next; prefs.edit().putBoolean("show_brand_name",next).apply() },
     onToggleFavoriteSort={ val next=!favoritesByUsage.value; favoritesByUsage.value=next; prefs.edit().putBoolean("favorites_sort_by_usage",next).apply() },
-    onOpenAssistant={ startActivity(Intent(this,AssistantActivity::class.java).putExtra(AssistantActivity.EXTRA_START_VOICE_CAPTURE,true)) },
+    onOpenAssistant={ startActivity(Intent(this,AssistantActivity::class.java)) },
     onOpenSystem={ startActivity(Intent(Settings.ACTION_SETTINGS)) }
    )
   } }
@@ -125,6 +131,7 @@ private fun LinoHudScreen(
  var search by remember{mutableStateOf("")}
  var favoriteSearch by remember{mutableStateOf("")}
  val homeScrollState= rememberScrollState()
+ val showFavoriteIcons = homeScrollState.value > 0
  val favApps=apps.filter{it.packageName in favorites}.let { list ->
   if(favoritesByUsage) list.sortedWith(compareByDescending<AppEntry>{it.usageMillis}.thenBy{it.label.lowercase()})
   else list.sortedBy{it.label.lowercase()}
@@ -148,10 +155,10 @@ private fun LinoHudScreen(
      if(showBrand) Row(verticalAlignment=Alignment.CenterVertically){Text("Lino ",color=Color(p.primaryText),fontSize=30.sp,fontWeight=FontWeight.Bold);Text("HUD",color=Color(p.accent),fontSize=30.sp,fontWeight=FontWeight.Bold)}
      Text(p.tagline,color=Color(p.primaryText),fontSize=12.sp)
      Spacer(Modifier.height(20.dp))
-     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).clickable{onOpenAssistant()}.padding(16.dp),verticalAlignment=Alignment.CenterVertically){
       Box(Modifier.width(4.dp).height(48.dp).background(Color(p.accent),CircleShape))
       Spacer(Modifier.width(12.dp))
-      Text("$greeting.\\n¿En qué puedo ayudarle?",color=Color(p.primaryText),fontSize=15.sp)
+      Text("$greeting.\n¿En qué puedo ayudarle?",color=Color(p.primaryText),fontSize=15.sp)
      }
      Spacer(Modifier.height(20.dp))
      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
@@ -176,7 +183,7 @@ private fun LinoHudScreen(
       Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
        visibleFavorites.forEach{app->
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).clickable{onOpenApp(app.packageName)}.padding(horizontal=12.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
-         AppIcon(app.packageName,Modifier.size(32.dp));Spacer(Modifier.width(10.dp))
+         if(showFavoriteIcons){AppIcon(app.packageName,Modifier.size(32.dp));Spacer(Modifier.width(10.dp))}
          Text(app.label,color=Color(p.primaryText),fontSize=13.sp,modifier=Modifier.weight(1f))
          if(favoriteSearch.isBlank()&&favoritesByUsage&&hasUsageAccess)Text(formatUsage(app.usageMillis),color=Color(p.muted),fontSize=9.sp)
          Text(if(app.packageName in favorites)"★" else "☆",Modifier.clickable{onToggleFavorite(app.packageName)}.padding(start=10.dp),color=Color(p.favorite),fontSize=17.sp)
@@ -210,14 +217,17 @@ private fun LinoHudScreen(
       }
       if((page==HudPage.HISTORY)&&!hasUsageAccess)Button(onClick=onRequestUsageAccess){Text("ACTIVAR ESTADÍSTICAS DE USO")}
       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
-       items(shown,key={it.packageName}){app->Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(p.panel)).clickable{onOpenApp(app.packageName)}.padding(13.dp),verticalAlignment=Alignment.CenterVertically){Text(app.label,color=Color(p.primaryText),modifier=Modifier.weight(1f));if(page==HudPage.HISTORY)Text(formatUsage(app.usageMillis),color=Color(p.muted),fontSize=10.sp);Text(if(app.packageName in favorites)"★" else "☆",Modifier.clickable{onToggleFavorite(app.packageName)}.padding(6.dp),color=Color(p.favorite),fontSize=20.sp)}}
+       items(shown,key={it.packageName}){app->Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(p.panel)).clickable{onOpenApp(app.packageName)}.padding(13.dp),verticalAlignment=Alignment.CenterVertically){if(page==HudPage.APPS){AppIcon(app.packageName,Modifier.size(32.dp));Spacer(Modifier.width(10.dp))};Text(app.label,color=Color(p.primaryText),modifier=Modifier.weight(1f));if(page==HudPage.HISTORY)Text(formatUsage(app.usageMillis),color=Color(p.muted),fontSize=10.sp);Text(if(app.packageName in favorites)"★" else "☆",Modifier.clickable{onToggleFavorite(app.packageName)}.padding(6.dp),color=Color(p.favorite),fontSize=20.sp)}}
       }
      }
     }
    }
+   val micTransition = rememberInfiniteTransition()
+   val micScale by micTransition.animateFloat(initialValue=1f,targetValue=1.08f,animationSpec=infiniteRepeatable(animation=tween(durationMillis=850),repeatMode=RepeatMode.Reverse))
+   val micAlpha by micTransition.animateFloat(initialValue=.78f,targetValue=1f,animationSpec=infiniteRepeatable(animation=tween(durationMillis=850),repeatMode=RepeatMode.Reverse))
    Row(Modifier.fillMaxWidth().padding(bottom=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
     Spacer(Modifier.weight(1f))
-    Box(Modifier.size(92.dp).clip(CircleShape).background(Color(p.panel)).clickable{onOpenAssistant()},contentAlignment=Alignment.Center){
+    Box(Modifier.size(92.dp).graphicsLayer{scaleX=micScale;scaleY=micScale;alpha=micAlpha}.clip(CircleShape).background(Color(p.panel)).clickable{onOpenAssistant()},contentAlignment=Alignment.Center){
      Box(Modifier.size(82.dp).clip(CircleShape).background(Color(p.accent).copy(alpha=.13f)),contentAlignment=Alignment.Center){Text("🎙",color=Color(p.accent),fontSize=36.sp)}
     }
     Spacer(Modifier.weight(1f))

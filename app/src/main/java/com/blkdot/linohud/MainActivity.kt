@@ -184,7 +184,7 @@ private fun LinoHudScreen(
      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
       Text("FAVORITAS",color=Color(p.accent),fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
       BasicTextField(value=favoriteSearch,onValueChange={favoriteSearch=it},modifier=Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Color(p.panel)).padding(horizontal=11.dp,vertical=9.dp),singleLine=true,textStyle=androidx.compose.ui.text.TextStyle(color=Color(p.primaryText),fontSize=12.sp),decorationBox={inner->
-       Row(verticalAlignment=Alignment.CenterVertically){Text("⌕",color=Color(p.accent),fontSize=18.sp);Spacer(Modifier.width(6.dp));if(favoriteSearch.isEmpty())Text("Buscar aplicaciones…",color=Color(p.muted),fontSize=11.sp);inner()}
+       Row(verticalAlignment=Alignment.CenterVertically){Text("⌕",color=Color(p.accent),fontSize=18.sp);Spacer(Modifier.width(6.dp));inner()}
       })
       Text(if(favoritesByUsage)"USO ↓" else "A–Z",Modifier.clip(RoundedCornerShape(8.dp)).background(Color(p.panel)).clickable{onToggleFavoriteSort()}.padding(horizontal=9.dp,vertical=8.dp),color=Color(p.primaryText),fontSize=9.sp)
      }
@@ -234,12 +234,13 @@ private fun LinoHudScreen(
      }
     }
    }
-   Spacer(Modifier.weight(1f))
+   if(page!=HudPage.HOME) Spacer(Modifier.weight(1f))
    Row(Modifier.fillMaxWidth().padding(bottom=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-    Text("▦",Modifier.clickable{page=HudPage.SEARCH}.padding(8.dp),color=Color(p.primaryText),fontSize=22.sp)
+    Spacer(Modifier.weight(1f))
     Box(Modifier.size(92.dp).clip(CircleShape).background(Color(p.panel)).clickable{onOpenAssistant()},contentAlignment=Alignment.Center){
      Box(Modifier.size(82.dp).clip(CircleShape).background(Color(p.accent).copy(alpha=.13f)),contentAlignment=Alignment.Center){Text("🎙",color=Color(p.accent),fontSize=36.sp)}
     }
+    Spacer(Modifier.weight(1f))
     Text("☰",Modifier.clickable{page=HudPage.SETTINGS}.padding(8.dp),color=Color(p.primaryText),fontSize=22.sp)
    }
    }

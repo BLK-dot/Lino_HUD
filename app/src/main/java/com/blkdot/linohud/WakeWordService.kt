@@ -65,8 +65,18 @@ class WakeWordService : Service() {
                 val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()?.lowercase().orEmpty()
                 if (Regex("(^|\\s)lino($|\\s|[,!.?])").containsMatchIn(heard)) {
-                    updateNotification("Lino detectado. Toque para abrir el chat de voz.")
+                    // Android may block activity launches from a background service.
+                    // Attempt direct hands-free activation; the notification remains the fallback.
                     stopRecognitionOnly()
+                    val openChat = Intent(this@WakeWordService, AssistantActivity::class.java).apply {
+                        putExtra(EXTRA_WAKE_WORD, true)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    val opened = runCatching { startActivity(openChat) }.isSuccess
+                    updateNotification(
+                        if (opened) "Lino activado. Abriendo el chat y preparando el micrófono."
+                        else "Lino detectado. Toque para abrir el chat de voz."
+                    )
                     return
                 }
                 startRecognition()

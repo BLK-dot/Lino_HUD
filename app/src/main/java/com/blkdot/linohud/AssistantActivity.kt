@@ -396,8 +396,25 @@ class AssistantActivity : ComponentActivity() {
                     "Lino está generando la respuesta…"
                 }
 
+                val generatedText = StringBuilder()
                 activeEngine.sendMessage(modelPrompt) { chunk ->
+                    generatedText.append(chunk)
                     runOnUiThread { appendAssistantText(chunk) }
+                }
+
+                // LiteRT can complete a stream without yielding usable text.
+                // Never leave the user with only a source list in that case.
+                if (sources.isNotEmpty() && generatedText.toString().isBlank()) {
+                    val evidenceFallback = sources.take(3).joinToString("\\n\\n") { result ->
+                        val excerpt = result.snippet.trim().ifBlank { "El resultado no incluye un extracto." }
+                        "• ${result.title}: ${excerpt}"
+                    }
+                    appendAssistantText(
+                        "He encontrado estos resultados, pero el modelo no ha generado una respuesta. " +
+                            "No voy a inventar una conclusión. Esto es lo que muestran los extractos:\\n\\n" +
+                            evidenceFallback
+                    )
+                    status.value = "El modelo no generó texto; se muestran los extractos recuperados."
                 }
 
                 if (sources.isNotEmpty()) {

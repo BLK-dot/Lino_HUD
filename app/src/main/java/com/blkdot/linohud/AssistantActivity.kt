@@ -76,6 +76,7 @@ class AssistantActivity : ComponentActivity() {
     private val webSearch = DuckDuckGoSearch()
     private var speechCaptureActive = false
     private var speechResultHandled = true
+    private var voiceSessionId = 0
     private var wakeRearmGeneration = 0
 
     private val modelFile: File
@@ -165,6 +166,7 @@ class AssistantActivity : ComponentActivity() {
         stopVoiceCapture()
         speechCaptureActive = true
         speechResultHandled = false
+        val sessionId = ++voiceSessionId
 
         val recognizer = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -184,16 +186,16 @@ class AssistantActivity : ComponentActivity() {
         speechRecognizer = recognizer
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
-                if (!speechResultHandled) status.value = "Escuchando su orden…"
+                if (sessionId == voiceSessionId && !speechResultHandled) status.value = "Escuchando su orden…"
             }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {
-                if (!speechResultHandled) status.value = "Interpretando la orden…"
+                if (sessionId == voiceSessionId && !speechResultHandled) status.value = "Interpretando la orden…"
             }
             override fun onError(error: Int) {
-                if (speechResultHandled || isFinishing || isDestroyed) return
+                if (sessionId != voiceSessionId || speechResultHandled || isFinishing || isDestroyed) return
                 val waitMs = when (error) {
                     SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
                     SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> 2500L
@@ -206,7 +208,7 @@ class AssistantActivity : ComponentActivity() {
                 finishVoiceCaptureAndRearm(waitMs)
             }
             override fun onResults(results: Bundle?) {
-                if (speechResultHandled || isFinishing || isDestroyed) return
+                if (sessionId != voiceSessionId || speechResultHandled || isFinishing || isDestroyed) return
                 speechResultHandled = true
                 speechCaptureActive = false
                 val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -244,6 +246,7 @@ class AssistantActivity : ComponentActivity() {
     }
 
     private fun stopVoiceCapture() {
+        voiceSessionId++
         speechCaptureActive = false
         speechResultHandled = true
         val oldRecognizer = speechRecognizer

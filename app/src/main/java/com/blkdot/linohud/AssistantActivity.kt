@@ -72,6 +72,7 @@ class AssistantActivity : ComponentActivity() {
     private var engine: LocalAssistantEngine? = null
     private val modelReadyCallbacks = mutableListOf<() -> Unit>()
     private var speechRecognizer: SpeechRecognizer? = null
+    private var voiceLoopEnabled = false
     private val webSearch = DuckDuckGoSearch()
 
     private val modelFile: File
@@ -119,6 +120,31 @@ class AssistantActivity : ComponentActivity() {
         window.decorView.post { handleWakeWordIntent(intent) }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (voiceLoopEnabled) {
+            startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_PAUSE_LISTENING))
+            window.decorView.post { startVoiceInput() }
+        }
+    }
+
+    override fun onStop() {
+        voiceLoopEnabled = false
+        speechRecognizer?.cancel()
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        val wakeEnabled = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE)
+            .getBoolean("wake_word_enabled", false)
+        if (wakeEnabled) {
+            runCatching {
+                val serviceIntent = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+                else startService(serviceIntent)
+            }
+        }
+        super.onStop()
+    }
+
     private fun handleWakeWordIntent(source: Intent) {
         if (!source.getBooleanExtra(WakeWordService.EXTRA_WAKE_WORD, false)) {
             initializeModel()
@@ -136,11 +162,13 @@ class AssistantActivity : ComponentActivity() {
     }
 
     private fun requestVoiceInput() {
+        voiceLoopEnabled = true
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
         else requestAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     private fun startVoiceInput() {
+        if (!voiceLoopEnabled || isFinishing || isDestroyed) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { status.value = "El reconocimiento de voz no está disponible."; return }
         speechRecognizer?.destroy()
         speechRecognizer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) SpeechRecognizer.createOnDeviceSpeechRecognizer(this) else SpeechRecognizer.createSpeechRecognizer(this)
@@ -153,7 +181,19 @@ class AssistantActivity : ComponentActivity() {
             override fun onError(error: Int) { status.value = "No se ha podido reconocer la voz (código " + error + ")." }
             override fun onResults(results: Bundle?) {
                 val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
-                if (spoken.isBlank()) status.value = "No se ha reconocido ninguna orden." else { draft.value = spoken; sendMessage() }
+                if (spoken.isBlank()) {
+                    status.value = "No se ha reconocido ninguna orden."
+                    restartVoiceInput()
+                    return
+                }
+                val command = spoken.replace(Regex("^lino[,.!?\\s]*", RegexOption.IGNORE_CASE), "").trim()
+                if (command.isBlank()) {
+                    status.value = "Lino activado. Dígame su orden."
+                    restartVoiceInput()
+                    return
+                }
+                draft.value = command
+                sendMessage()
             }
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -163,8 +203,15 @@ class AssistantActivity : ComponentActivity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
-        speechRecognizer?.startListening(intent)
+        runCatching { speechRecognizer?.startListening(intent) }
+            .onFailure { status.value = "No se pudo iniciar el micrófono: ${it.message}" }
     }
+
+    private fun restartVoiceInput() {
+        if (!voiceLoopEnabled || isFinishing || isDestroyed) return
+        window.decorView.post { startVoiceInput() }
+    }
+
     private fun openModelInfo() {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
             "https://huggingface.co/litert-community/Gemma3-1B-IT"
@@ -281,6 +328,7 @@ class AssistantActivity : ComponentActivity() {
             draft.value = ""
             chat.value = chat.value + ChatLine("user", prompt) + ChatLine("assistant", commandResult)
             status.value = "Orden del sistema procesada localmente."
+            restartVoiceInput()
             return
         }
         val activeEngine = engine
@@ -343,6 +391,7 @@ class AssistantActivity : ComponentActivity() {
                 status.value = error.message ?: "Se produjo un error al generar la respuesta."
             } finally {
                 busy.value = false
+                restartVoiceInput()
             }
         }
     }

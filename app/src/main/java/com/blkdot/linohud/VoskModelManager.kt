@@ -4,7 +4,6 @@ import android.content.Context
 import org.vosk.Model
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.File
@@ -29,42 +28,48 @@ object VoskModelManager {
     suspend fun load(
         context: Context,
         onProgress: (Int) -> Unit = {}
-    ): Model = mutex.withLock {
-        cachedModel?.let { return@withLock it }
-        withContext(Dispatchers.IO) {
-            cachedModel?.let { return@withContext it }
-            val root = File(context.filesDir, "voice-models")
-            val target = File(root, MODEL_NAME)
-            if (!isValidModel(target)) {
-                root.mkdirs()
-                val archive = File(root, "$MODEL_NAME.zip")
-                val staging = File(root, "$MODEL_NAME.installing")
-                staging.deleteRecursively()
-                try {
-                    if (!archive.isFile || archive.length() < MIN_ARCHIVE_BYTES) {
-                        downloadModel(archive, onProgress)
-                    }
-                    extractSafely(archive, staging)
-                    val extracted = staging.walkTopDown().firstOrNull {
-                        it.isDirectory && File(it, "am/final.mdl").isFile
-                    } ?: throw IllegalStateException("El archivo descargado no contiene un modelo Vosk válido.")
-                    target.deleteRecursively()
-                    if (extracted.absolutePath == staging.absolutePath) {
-                        check(staging.renameTo(target)) { "No se pudo instalar el modelo de voz." }
-                    } else {
-                        check(extracted.renameTo(target)) { "No se pudo mover el modelo de voz a su ubicación final." }
-                        staging.deleteRecursively()
-                    }
-                    archive.delete()
-                } catch (error: Exception) {
+    ): Model {
+        cachedModel?.let { return it }
+        mutex.lock()
+        try {
+            cachedModel?.let { return it }
+            return withContext(Dispatchers.IO) {
+                cachedModel?.let { return@withContext it }
+                val root = File(context.filesDir, "voice-models")
+                val target = File(root, MODEL_NAME)
+                if (!isValidModel(target)) {
+                    root.mkdirs()
+                    val archive = File(root, "$MODEL_NAME.zip")
+                    val staging = File(root, "$MODEL_NAME.installing")
                     staging.deleteRecursively()
-                    throw error
+                    try {
+                        if (!archive.isFile || archive.length() < MIN_ARCHIVE_BYTES) {
+                            downloadModel(archive, onProgress)
+                        }
+                        extractSafely(archive, staging)
+                        val extracted = staging.walkTopDown().firstOrNull {
+                            it.isDirectory && File(it, "am/final.mdl").isFile
+                        } ?: throw IllegalStateException("El archivo descargado no contiene un modelo Vosk válido.")
+                        target.deleteRecursively()
+                        if (extracted.absolutePath == staging.absolutePath) {
+                            check(staging.renameTo(target)) { "No se pudo instalar el modelo de voz." }
+                        } else {
+                            check(extracted.renameTo(target)) { "No se pudo mover el modelo de voz a su ubicación final." }
+                            staging.deleteRecursively()
+                        }
+                        archive.delete()
+                    } catch (error: Exception) {
+                        staging.deleteRecursively()
+                        throw error
+                    }
                 }
+                if (!isValidModel(target)) {
+                    throw IllegalStateException("El modelo español de Vosk está incompleto.")
+                }
+                Model(target.absolutePath).also { cachedModel = it }
             }
-            if (!isValidModel(target)) {
-                throw IllegalStateException("El modelo español de Vosk está incompleto.")
-            }
-            Model(target.absolutePath).also { cachedModel = it }
+        } finally {
+            mutex.unlock()
         }
     }
 

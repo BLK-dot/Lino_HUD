@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
  private val wakeListening=mutableStateOf(false)
  private val hudIndex=mutableStateOf(0)
  private val showBrand=mutableStateOf(true)
+ private val favoritesByUsage=mutableStateOf(true)
 
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState); refreshApps()
@@ -65,14 +66,17 @@ class MainActivity : ComponentActivity() {
   wakeListening.value=prefs.getBoolean("wake_word_enabled",false)
   hudIndex.value=prefs.getInt("hud_theme_index",0).coerceIn(0,HudPalettes.lastIndex)
   showBrand.value=prefs.getBoolean("show_brand_name",true)
+  favoritesByUsage.value=prefs.getBoolean("favorites_sort_by_usage",true)
   greeting.value=currentGreeting()
   setContent { MaterialTheme {
    LinoHudScreen(apps=installedApps.value,favorites=favoritePackages.value,hasUsageAccess=hasUsageAccess.value,
     greeting=greeting.value,wakeListening=wakeListening.value,themeIndex=hudIndex.value,showBrand=showBrand.value,
+    favoritesByUsage=favoritesByUsage.value,
     onOpenApp=::openApp,onToggleFavorite=::toggleFavorite,onRequestUsageAccess=::openUsageAccessSettings,
     onEmergencyExit=::openHomeSettings,onToggleWakeWord=::toggleWakeWord,
     onSelectTheme={ i-> val safe=i.coerceIn(0,HudPalettes.lastIndex); hudIndex.value=safe; prefs.edit().putInt("hud_theme_index",safe).apply() },
     onToggleBrand={ val next=!showBrand.value; showBrand.value=next; prefs.edit().putBoolean("show_brand_name",next).apply() },
+    onToggleFavoriteSort={ val next=!favoritesByUsage.value; favoritesByUsage.value=next; prefs.edit().putBoolean("favorites_sort_by_usage",next).apply() },
     onOpenAssistant={ startActivity(Intent(this,AssistantActivity::class.java).putExtra(AssistantActivity.EXTRA_START_VOICE_CAPTURE,true)) },
     onOpenSystem={ startActivity(Intent(Settings.ACTION_SETTINGS)) }
    )
@@ -108,14 +112,17 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun LinoHudScreen(
- apps:List<AppEntry>,favorites:Set<String>,hasUsageAccess:Boolean,greeting:String,wakeListening:Boolean,themeIndex:Int,showBrand:Boolean,
+ apps:List<AppEntry>,favorites:Set<String>,hasUsageAccess:Boolean,greeting:String,wakeListening:Boolean,themeIndex:Int,showBrand:Boolean,favoritesByUsage:Boolean,
  onOpenApp:(String)->Unit,onToggleFavorite:(String)->Unit,onRequestUsageAccess:()->Unit,onEmergencyExit:()->Unit,
- onToggleWakeWord:()->Unit,onSelectTheme:(Int)->Unit,onToggleBrand:()->Unit,onOpenAssistant:()->Unit,onOpenSystem:()->Unit
+ onToggleWakeWord:()->Unit,onSelectTheme:(Int)->Unit,onToggleBrand:()->Unit,onToggleFavoriteSort:()->Unit,onOpenAssistant:()->Unit,onOpenSystem:()->Unit
 ){
  val p=HudPalettes[themeIndex.coerceIn(0,HudPalettes.lastIndex)]
  var page by remember{mutableStateOf(HudPage.HOME)}
  var search by remember{mutableStateOf("")}
- val favApps=apps.filter{it.packageName in favorites}.sortedBy{it.label.lowercase()}
+ val favApps=apps.filter{it.packageName in favorites}.let { list ->
+  if(favoritesByUsage) list.sortedWith(compareByDescending<AppEntry>{it.usageMillis}.thenBy{it.label.lowercase()})
+  else list.sortedBy{it.label.lowercase()}
+ }
  val used=apps.filter{it.usageMillis>0}.sortedByDescending{it.usageMillis}.take(10)
  val shown=when(page){HudPage.FAVORITES->favApps;HudPage.HISTORY->used;HudPage.SEARCH->apps.filter{it.label.contains(search,true)};HudPage.APPS->apps;else->emptyList()}
  Surface(Modifier.fillMaxSize(),color=Color(p.background)){
@@ -163,6 +170,33 @@ private fun LinoHudScreen(
      Spacer(Modifier.height(8.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
       HudAction("◷","Historial",p,Modifier.weight(1f)){page=HudPage.HISTORY}
       HudAction("☷","Ajustes",p,Modifier.weight(1f)){page=HudPage.SETTINGS}
+     }
+    } else {
+     Spacer(Modifier.height(8.dp))
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+      HudAction("◷","Historial",p,Modifier.weight(1f)){page=HudPage.HISTORY}
+      Spacer(Modifier.weight(3f))
+     }
+    }
+
+    Spacer(Modifier.height(14.dp))
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+     Text("FAVORITAS",color=Color(p.accent),fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
+     Text(if(favoritesByUsage)"ORDEN: USO ↓" else "ORDEN: A–Z",
+      Modifier.clip(RoundedCornerShape(8.dp)).background(Color(p.panel)).clickable{onToggleFavoriteSort()}.padding(horizontal=10.dp,vertical=6.dp),
+      color=Color(p.primaryText),fontSize=10.sp)
+    }
+    if(favApps.isEmpty()){
+     Text("Añada aplicaciones con ☆ desde Apps para tenerlas aquí.",color=Color(p.muted),fontSize=11.sp,modifier=Modifier.fillMaxWidth().padding(vertical=10.dp))
+    } else {
+     LazyColumn(Modifier.fillMaxWidth().heightIn(max=190.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+      items(favApps,key={it.packageName}){app->
+       Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).clickable{onOpenApp(app.packageName)}.padding(horizontal=12.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
+        Text(app.label,color=Color(p.primaryText),fontSize=13.sp,modifier=Modifier.weight(1f))
+        if(favoritesByUsage&&hasUsageAccess) Text(formatUsage(app.usageMillis),color=Color(p.muted),fontSize=9.sp)
+        Text("★",Modifier.clickable{onToggleFavorite(app.packageName)}.padding(start=12.dp),color=Color(p.favorite),fontSize=17.sp)
+       }
+      }
      }
     }
    } else {

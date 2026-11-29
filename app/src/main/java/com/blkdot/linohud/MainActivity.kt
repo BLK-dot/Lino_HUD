@@ -263,8 +263,8 @@ private fun HudBackdrop(p:HudPalette,themeIndex:Int,modifier:Modifier=Modifier){
 }
 
 @Composable
-private fun LinoMark(p:HudPalette,size: androidx.compose.ui.unit.Dp=112.dp){
- Canvas(Modifier.size(size)){
+private fun LinoMark(p:HudPalette,iconSize: androidx.compose.ui.unit.Dp=112.dp){
+ Canvas(Modifier.size(iconSize)){
   val c=Color(p.accent); val centerX=size.width/2;val centerY=size.height/2
   drawCircle(c.copy(alpha=.12f),radius=size.minDimension*.48f)
   drawCircle(c,radius=size.minDimension*.43f,style=Stroke(width=3.dp.toPx()))

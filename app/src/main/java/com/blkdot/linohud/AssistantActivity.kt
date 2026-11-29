@@ -74,6 +74,10 @@ class AssistantActivity : ComponentActivity() {
     private val modelReadyCallbacks = mutableListOf<() -> Unit>()
     private var speechRecognizer: SpeechRecognizer? = null
     private val webSearch = DuckDuckGoSearch()
+    private var speechCaptureActive = false
+    private var speechResultHandled = true
+    private var voiceSessionId = 0
+    private var wakeRearmGeneration = 0
 
     private val modelFile: File
         get() = File(filesDir, "models/gemma3-1b-it-int4.litertlm")
@@ -150,31 +154,74 @@ class AssistantActivity : ComponentActivity() {
     }
 
     private fun startVoiceInput() {
-        if (isFinishing || isDestroyed || busy.value) return
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) { status.value = "El reconocimiento de voz no está disponible."; return }
-        speechRecognizer?.destroy()
-        speechRecognizer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) SpeechRecognizer.createOnDeviceSpeechRecognizer(this) else SpeechRecognizer.createSpeechRecognizer(this)
-        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { status.value = "Escuchando su orden…" }
+        if (isFinishing || isDestroyed || busy.value || speechCaptureActive) return
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status.value = "El reconocimiento de voz de Android no está disponible."
+            rearmWakeWordListenerDelayed(1800L)
+            return
+        }
+
+        // A single active recognizer is allowed. Old callbacks are invalidated
+        // before a new instance is created to avoid overlapping audio sessions.
+        stopVoiceCapture()
+        speechCaptureActive = true
+        speechResultHandled = false
+        val sessionId = ++voiceSessionId
+
+        val recognizer = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
+        } catch (error: Exception) {
+            speechCaptureActive = false
+            speechResultHandled = true
+            status.value = "No se pudo preparar el reconocimiento: ${error.message ?: "error desconocido"}"
+            rearmWakeWordListenerDelayed(2200L)
+            return
+        }
+
+        speechRecognizer = recognizer
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                if (sessionId == voiceSessionId && !speechResultHandled) status.value = "Escuchando su orden…"
+            }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() { status.value = "Interpretando la orden…" }
+            override fun onEndOfSpeech() {
+                if (sessionId == voiceSessionId && !speechResultHandled) status.value = "Interpretando la orden…"
+            }
             override fun onError(error: Int) {
+                if (sessionId != voiceSessionId || speechResultHandled || isFinishing || isDestroyed) return
+                val waitMs = when (error) {
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+                    SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> 2500L
+                    SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> 6000L
+                    SpeechRecognizer.ERROR_NO_MATCH,
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 1200L
+                    else -> 1800L
+                }
                 status.value = "No se ha podido reconocer la orden (código $error)."
-                finishVoiceCaptureAndRearm()
+                finishVoiceCaptureAndRearm(waitMs)
             }
             override fun onResults(results: Bundle?) {
-                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+                if (sessionId != voiceSessionId || speechResultHandled || isFinishing || isDestroyed) return
+                speechResultHandled = true
+                speechCaptureActive = false
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()?.trim().orEmpty()
                 if (spoken.isBlank()) {
                     status.value = "No se ha reconocido ninguna orden."
-                    finishVoiceCaptureAndRearm()
+                    finishVoiceCaptureAndRearm(1200L)
                     return
                 }
                 val command = spoken.replace(Regex("^lino[,.!?\\s]*", RegexOption.IGNORE_CASE), "").trim()
                 if (command.isBlank()) {
                     status.value = "No se ha recibido ninguna orden después de la palabra clave."
-                    finishVoiceCaptureAndRearm()
+                    finishVoiceCaptureAndRearm(1200L)
                     return
                 }
                 stopVoiceCapture()
@@ -184,34 +231,45 @@ class AssistantActivity : ComponentActivity() {
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+
+        val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
         }
-        runCatching { speechRecognizer?.startListening(intent) }
-            .onFailure { status.value = "No se pudo iniciar el micrófono: ${it.message}" }
+        runCatching { recognizer.startListening(request) }
+            .onFailure { error ->
+                status.value = "No se pudo iniciar el micrófono: ${error.message ?: "error desconocido"}"
+                finishVoiceCaptureAndRearm(1800L)
+            }
     }
 
     private fun stopVoiceCapture() {
-        speechRecognizer?.cancel()
-        speechRecognizer?.destroy()
+        voiceSessionId++
+        speechCaptureActive = false
+        speechResultHandled = true
+        val oldRecognizer = speechRecognizer
         speechRecognizer = null
+        runCatching { oldRecognizer?.cancel() }
+        runCatching { oldRecognizer?.destroy() }
     }
 
-    private fun finishVoiceCaptureAndRearm() {
+    private fun finishVoiceCaptureAndRearm(delayMs: Long = 1200L) {
         stopVoiceCapture()
-        rearmWakeWordListenerDelayed()
+        rearmWakeWordListenerDelayed(delayMs)
     }
 
-    private fun rearmWakeWordListenerDelayed() {
+    private fun rearmWakeWordListenerDelayed(delayMs: Long = 400L) {
+        val generation = ++wakeRearmGeneration
         lifecycleScope.launch {
-            delay(400)
-            armWakeWordListener()
+            delay(delayMs)
+            if (generation == wakeRearmGeneration) armWakeWordListener()
         }
     }
 
     private fun pauseWakeWordListener() {
+        wakeRearmGeneration++
         val enabled = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE)
             .getBoolean("wake_word_enabled", false)
         if (!enabled) return

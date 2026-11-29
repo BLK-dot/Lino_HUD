@@ -3,7 +3,7 @@ name: Build Lino HUD APK
 
 on:
   push:
-    branches: [ "main", "feature/assistant-foundation", "feature/system-voice-control", "feature/app-launcher-wake-word" ]
+    branches: [ "main", "feature/assistant-foundation", "feature/system-voice-control", "feature/app-launcher-wake-word", "feature/voice-reliability" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:

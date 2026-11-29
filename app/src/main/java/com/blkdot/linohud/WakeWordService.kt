@@ -11,10 +11,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import com.alphacephei.vosk.Model
-import com.alphacephei.vosk.Recognizer
-import com.alphacephei.vosk.android.RecognitionListener
-import com.alphacephei.vosk.android.SpeechService
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.android.RecognitionListener
+import org.vosk.android.SpeechService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

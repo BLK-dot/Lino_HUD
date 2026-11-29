@@ -70,6 +70,7 @@ class AssistantActivity : ComponentActivity() {
     private val importProgress = mutableStateOf(0f)
     private val importing = mutableStateOf(false)
     private var engine: LocalAssistantEngine? = null
+    private val modelReadyCallbacks = mutableListOf<() -> Unit>()
     private var speechRecognizer: SpeechRecognizer? = null
     private val webSearch = DuckDuckGoSearch()
 
@@ -109,16 +110,24 @@ class AssistantActivity : ComponentActivity() {
                 )
             }
         }
-        if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_WORD, false)) {
-            window.decorView.post { prepareModel { requestVoiceInput() } }
+        window.decorView.post {
+            if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_WORD, false)) {
+                initializeModel { requestVoiceInput() }
+            } else {
+                initializeModel()
+            }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_WORD, false)) {
-            window.decorView.post { prepareModel { requestVoiceInput() } }
+        window.decorView.post {
+            if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_WORD, false)) {
+                initializeModel { requestVoiceInput() }
+            } else {
+                initializeModel()
+            }
         }
     }
 
@@ -231,8 +240,7 @@ class AssistantActivity : ComponentActivity() {
             return
         }
         if (busy.value || importing.value) {
-            status.value = "Lino está ocupado preparando el modelo. Vuelva a activar la palabra «Lino» en unos segundos."
-            onComplete?.invoke()
+            if (onComplete != null) modelReadyCallbacks.add(onComplete)
             return
         }
         if (!modelFile.isFile) {
@@ -254,6 +262,9 @@ class AssistantActivity : ComponentActivity() {
             } finally {
                 busy.value = false
                 onComplete?.invoke()
+                val callbacks = modelReadyCallbacks.toList()
+                modelReadyCallbacks.clear()
+                callbacks.forEach { callback -> callback() }
             }
         }
     }

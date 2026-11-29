@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -20,7 +22,9 @@ import androidx.core.app.NotificationCompat
  */
 class WakeWordService : Service() {
     private var recognizer: SpeechRecognizer? = null
-    private var listening = false
+    private var recognitionActive = false
+    private val handler = Handler(Looper.getMainLooper())
+    private var restartRunnable: Runnable? = null
     private val channelId = "lino_wake_word"
 
     override fun onCreate() {
@@ -51,21 +55,25 @@ class WakeWordService : Service() {
     }
 
     private fun startRecognition() {
-        if (listening) return
+        if (recognitionActive) return
+        recognitionActive = true
         recognizer?.destroy()
         recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
         recognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { listening = true }
+            override fun onReadyForSpeech(params: Bundle?) { }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() { listening = false }
+            override fun onEndOfSpeech() { }
             override fun onError(error: Int) {
-                listening = false
-                if (error != SpeechRecognizer.ERROR_RECOGNIZER_BUSY) startRecognition()
+                if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                    stopSelf()
+                    return
+                }
+                scheduleRestart(error)
             }
             override fun onResults(results: Bundle?) {
-                listening = false
+                recognitionActive = false
                 val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()?.lowercase().orEmpty()
                 val wakeMatch = Regex("\\blino\\b", RegexOption.IGNORE_CASE).find(heard)
@@ -78,7 +86,7 @@ class WakeWordService : Service() {
                         val systemResult = SystemCommandRouter.execute(this@WakeWordService, command)
                         if (systemResult != null) {
                             updateNotification(systemResult)
-                            startRecognition()
+                            scheduleRestart(null, 450L)
                             return
                         }
                     }
@@ -95,7 +103,7 @@ class WakeWordService : Service() {
                     )
                     return
                 }
-                startRecognition()
+                scheduleRestart(null, 350L)
             }
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -106,11 +114,35 @@ class WakeWordService : Service() {
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
         }
-        runCatching { recognizer?.startListening(request) }.onFailure { listening = false }
+        runCatching { recognizer?.startListening(request) }
+            .onFailure { scheduleRestart(null, 1000L) }
+    }
+
+    private fun scheduleRestart(error: Int?, delayOverride: Long? = null) {
+        recognitionActive = false
+        recognizer?.cancel()
+        recognizer?.destroy()
+        recognizer = null
+        restartRunnable?.let(handler::removeCallbacks)
+        val delay = delayOverride ?: when (error) {
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+            SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> 1200L
+            SpeechRecognizer.ERROR_NO_MATCH,
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 400L
+            else -> 900L
+        }
+        val task = Runnable {
+            restartRunnable = null
+            if (!isDestroyed && !recognitionActive) startRecognition()
+        }
+        restartRunnable = task
+        handler.postDelayed(task, delay)
     }
 
     private fun stopRecognitionOnly() {
-        listening = false
+        restartRunnable?.let(handler::removeCallbacks)
+        restartRunnable = null
+        recognitionActive = false
         recognizer?.cancel()
         recognizer?.destroy()
         recognizer = null

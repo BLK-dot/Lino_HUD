@@ -44,12 +44,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Background = Color(0xFF080D16)
-private val Panel = Color(0xFF111B2A)
-private val Accent = Color(0xFF42C8F5)
-private val Muted = Color(0xFF91A4B8)
-private val PrimaryText = Color(0xFFEAF4FC)
-private val FavoriteColor = Color(0xFFFFD166)
+private val Background = Color(0xFF030806)
+private val Panel = Color(0xFF09150F)
+private val Accent = Color(0xFF54FF8A)
+private val Muted = Color(0xFF77A58A)
+private val PrimaryText = Color(0xFFD8FFE5)
+private val FavoriteColor = Color(0xFFD6FF65)
 
 private data class AppEntry(
     val label: String,
@@ -232,7 +232,7 @@ private fun LinoHudScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 24.dp),
+                .padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
@@ -249,14 +249,14 @@ private fun LinoHudScreen(
                         letterSpacing = 5.sp
                     )
                     Text(
-                        text = "PERSONAL HUD",
+                        text = "COMMAND DECK",
                         color = Accent,
                         fontSize = 10.sp,
                         letterSpacing = 2.sp
                     )
                 }
                 Text(
-                    text = "SYSTEM ONLINE",
+                    text = "CORE ONLINE // 01",
                     color = Accent,
                     fontSize = 10.sp,
                     letterSpacing = 1.sp
@@ -270,7 +270,7 @@ private fun LinoHudScreen(
                     containerColor = Color(0xFF26394B),
                     contentColor = PrimaryText
                 ),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(4.dp)
             ) {
                 Text(
                     text = "SALIR DE LINO  ·  AJUSTES DE INICIO",
@@ -325,7 +325,7 @@ private fun LinoHudScreen(
                             .weight(1f)
                             .background(
                                 if (selected) Color(0xFF17364A) else Panel,
-                                RoundedCornerShape(10.dp)
+                                RoundedCornerShape(3.dp)
                             )
                             .clickable { selectedSection.value = section }
                             .padding(vertical = 12.dp),
@@ -379,7 +379,7 @@ private fun LinoHudScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Panel, RoundedCornerShape(14.dp))
+                        .background(Panel, RoundedCornerShape(4.dp))
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -397,7 +397,7 @@ private fun LinoHudScreen(
                     Button(
                         onClick = onRequestUsageAccess,
                         colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(3.dp)
                     ) {
                         Text("ACTIVAR ESTADÍSTICAS", color = Background, fontSize = 11.sp)
                     }
@@ -451,7 +451,7 @@ private fun AppRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Panel, RoundedCornerShape(13.dp))
+            .background(Panel, RoundedCornerShape(4.dp))
             .clickable(onClick = onClick)
             .padding(start = 15.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -459,7 +459,7 @@ private fun AppRow(
         Surface(
             modifier = Modifier.size(38.dp),
             color = Color(0xFF1B3448),
-            shape = RoundedCornerShape(11.dp)
+            shape = RoundedCornerShape(3.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(

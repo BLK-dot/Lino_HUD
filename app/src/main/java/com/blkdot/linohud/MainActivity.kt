@@ -140,11 +140,24 @@ private fun LinoHudScreen(
      Text("$greeting.\n¿En qué puedo ayudarle?",color=Color(p.primaryText),fontSize=15.sp)
     }
     Spacer(Modifier.height(24.dp))
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-     HudAction("◎","Buscar",p,Modifier.weight(1f)){page=HudPage.SEARCH}
-     HudAction("▦","Apps",p,Modifier.weight(1f)){page=HudPage.APPS}
-     HudAction("⚙","Sistema",p,Modifier.weight(1f),onOpenSystem)
-     HudAction("☆","Favoritos",p,Modifier.weight(1f)){page=HudPage.FAVORITES}
+    if(themeIndex==4){
+     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(7.dp)){
+      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+       HudAction("◎","Buscar",p,Modifier.weight(1f)){page=HudPage.SEARCH}
+       HudAction("▦","Apps",p,Modifier.weight(1f)){page=HudPage.APPS}
+      }
+      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+       HudAction("⚙","Sistema",p,Modifier.weight(1f),onOpenSystem)
+       HudAction("☆","Favoritos",p,Modifier.weight(1f)){page=HudPage.FAVORITES}
+      }
+     }
+    } else {
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+      HudAction("◎","Buscar",p,Modifier.weight(1f)){page=HudPage.SEARCH}
+      HudAction("▦","Apps",p,Modifier.weight(1f)){page=HudPage.APPS}
+      HudAction("⚙","Sistema",p,Modifier.weight(1f),onOpenSystem)
+      HudAction("☆","Favoritos",p,Modifier.weight(1f)){page=HudPage.FAVORITES}
+     }
     }
     if(themeIndex==2){
      Spacer(Modifier.height(8.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){

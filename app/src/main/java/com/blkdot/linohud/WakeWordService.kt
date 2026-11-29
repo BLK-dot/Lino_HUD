@@ -23,6 +23,7 @@ import androidx.core.app.NotificationCompat
 class WakeWordService : Service() {
     private var recognizer: SpeechRecognizer? = null
     private var recognitionActive = false
+    private var serviceStopping = false
     private val handler = Handler(Looper.getMainLooper())
     private var restartRunnable: Runnable? = null
     private val channelId = "lino_wake_word"
@@ -42,6 +43,7 @@ class WakeWordService : Service() {
             stopRecognitionOnly()
             return START_STICKY
         }
+        serviceStopping = false
         startForeground(NOTIFICATION_ID, buildNotification("Escuchando la palabra «Lino»"))
         if (!SpeechRecognizer.isRecognitionAvailable(this) ||
             Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -133,7 +135,7 @@ class WakeWordService : Service() {
         }
         val task = Runnable {
             restartRunnable = null
-            if (!isDestroyed && !recognitionActive) startRecognition()
+            if (!serviceStopping && !recognitionActive) startRecognition()
         }
         restartRunnable = task
         handler.postDelayed(task, delay)
@@ -149,6 +151,7 @@ class WakeWordService : Service() {
     }
 
     private fun stopListening() {
+        serviceStopping = true
         stopRecognitionOnly()
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
@@ -186,6 +189,7 @@ class WakeWordService : Service() {
     }
 
     override fun onDestroy() {
+        serviceStopping = true
         stopRecognitionOnly()
         super.onDestroy()
     }

@@ -64,7 +64,7 @@ class WakeWordService : Service() {
                 listening = false
                 val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()?.lowercase().orEmpty()
-                if (Regex("(^|\\\\s)lino($|\\\\s|[,!.?])").containsMatchIn(heard)) {
+                if (Regex("(^|\\s)lino($|\\s|[,!.?])").containsMatchIn(heard)) {
                     updateNotification("Lino detectado. Toque para abrir el chat de voz.")
                     stopRecognitionOnly()
                     return

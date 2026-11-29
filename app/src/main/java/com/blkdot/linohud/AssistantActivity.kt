@@ -110,23 +110,27 @@ class AssistantActivity : ComponentActivity() {
                 )
             }
         }
-        window.decorView.post {
-            if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_WORD, false)) {
-                initializeModel { requestVoiceInput() }
-            } else {
-                initializeModel()
-            }
-        }
+        window.decorView.post { handleWakeWordIntent(intent) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        window.decorView.post {
-            if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_WORD, false)) {
-                initializeModel { requestVoiceInput() }
+        window.decorView.post { handleWakeWordIntent(intent) }
+    }
+
+    private fun handleWakeWordIntent(source: Intent) {
+        if (!source.getBooleanExtra(WakeWordService.EXTRA_WAKE_WORD, false)) {
+            initializeModel()
+            return
+        }
+        val spokenCommand = source.getStringExtra(WakeWordService.EXTRA_WAKE_WORD_COMMAND).orEmpty().trim()
+        initializeModel {
+            if (spokenCommand.isNotBlank()) {
+                draft.value = spokenCommand
+                sendMessage()
             } else {
-                initializeModel()
+                requestVoiceInput()
             }
         }
     }

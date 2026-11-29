@@ -169,10 +169,10 @@ private fun LinoHudScreen(
       }
      } else {
       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-       HudAction("◎","Buscar",p,Modifier.weight(1f),{page=HudPage.SEARCH},collapse)
-       HudAction("▦","Apps",p,Modifier.weight(1f),{page=HudPage.APPS},collapse)
-       HudAction("⚙","Sistema",p,Modifier.weight(1f),onOpenSystem,collapse)
-       HudAction("☷","Ajustes",p,Modifier.weight(1f),{page=HudPage.SETTINGS},collapse)
+       HudAction("◎","Buscar",p,Modifier.weight(1f),collapse){page=HudPage.SEARCH}
+       HudAction("▦","Apps",p,Modifier.weight(1f),collapse){page=HudPage.APPS}
+       HudAction("⚙","Sistema",p,Modifier.weight(1f),collapse,onOpenSystem)
+       HudAction("☷","Ajustes",p,Modifier.weight(1f),collapse){page=HudPage.SETTINGS}
       }
      }
      Spacer(Modifier.height((8f-4f*collapse).dp))
@@ -263,8 +263,8 @@ private fun HudBackdrop(p:HudPalette,themeIndex:Int,modifier:Modifier=Modifier){
 }
 
 @Composable
-private fun LinoMark(p:HudPalette){
- Canvas(Modifier.size(112.dp)){
+private fun LinoMark(p:HudPalette,size: androidx.compose.ui.unit.Dp=112.dp){
+ Canvas(Modifier.size(size)){
   val c=Color(p.accent); val centerX=size.width/2;val centerY=size.height/2
   drawCircle(c.copy(alpha=.12f),radius=size.minDimension*.48f)
   drawCircle(c,radius=size.minDimension*.43f,style=Stroke(width=3.dp.toPx()))
@@ -275,10 +275,15 @@ private fun LinoMark(p:HudPalette){
  }
 }
 @Composable
-private fun HudAction(icon:String,label:String,p:HudPalette,modifier:Modifier=Modifier,onClick:()->Unit){
- Column(modifier.clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).clickable(onClick=onClick).padding(vertical=13.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
-  Text(icon,color=Color(p.accent),fontSize=24.sp);Text(label,color=Color(p.primaryText),fontSize=10.sp)
+private fun HudAction(icon:String,label:String,p:HudPalette,modifier:Modifier=Modifier,compact:Float=0f,onClick:()->Unit){
+ Column(modifier.clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).clickable(onClick=onClick).padding(vertical=(13f-6f*compact).dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
+  Text(icon,color=Color(p.accent),fontSize=(24f-6f*compact).sp);Text(label,color=Color(p.primaryText),fontSize=(10f-2f*compact).sp)
  }
+}
+
+@Composable
+private fun AppIcon(packageName:String,modifier:Modifier=Modifier){
+ AndroidView(factory={context->ImageView(context).apply{scaleType=ImageView.ScaleType.FIT_CENTER}},modifier=modifier,update={view->runCatching{view.setImageDrawable(view.context.packageManager.getApplicationIcon(packageName))}})
 }
 @Composable
 private fun AppRow(app:AppEntry,isFavorite:Boolean,showUsage:Boolean,onClick:()->Unit,onToggleFavorite:()->Unit,palette:HudPalette){

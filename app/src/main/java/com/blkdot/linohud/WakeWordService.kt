@@ -34,6 +34,10 @@ class WakeWordService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_PAUSE_LISTENING) {
+            stopRecognitionOnly()
+            return START_STICKY
+        }
         startForeground(NOTIFICATION_ID, buildNotification("Escuchando la palabra «Lino»"))
         if (!SpeechRecognizer.isRecognitionAvailable(this) ||
             Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -159,6 +163,7 @@ class WakeWordService : Service() {
     companion object {
         const val ACTION_START = "com.blkdot.linohud.action.START_WAKE_WORD"
         const val ACTION_STOP = "com.blkdot.linohud.action.STOP_WAKE_WORD"
+        const val ACTION_PAUSE_LISTENING = "com.blkdot.linohud.action.PAUSE_WAKE_WORD_LISTENING"
         const val EXTRA_WAKE_WORD = "lino_wake_word_detected"
         const val EXTRA_WAKE_WORD_COMMAND = "lino_wake_word_command"
         private const val NOTIFICATION_ID = 7104

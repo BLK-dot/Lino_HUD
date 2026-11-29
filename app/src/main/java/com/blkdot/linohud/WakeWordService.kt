@@ -64,17 +64,29 @@ class WakeWordService : Service() {
                 listening = false
                 val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()?.lowercase().orEmpty()
-                if (Regex("(^|\\s)lino($|\\s|[,!.?])").containsMatchIn(heard)) {
-                    // Android may block activity launches from a background service.
-                    // Attempt direct hands-free activation; the notification remains the fallback.
+                val wakeMatch = Regex("\\blino\\b", RegexOption.IGNORE_CASE).find(heard)
+                if (wakeMatch != null) {
+                    val command = heard.substring(wakeMatch.range.last + 1)
+                        .trim().trimStart(',', '.', '!', '?', ':', ';').trim()
                     stopRecognitionOnly()
+
+                    if (command.isNotBlank()) {
+                        val systemResult = SystemCommandRouter.execute(this@WakeWordService, command)
+                        if (systemResult != null) {
+                            updateNotification(systemResult)
+                            startRecognition()
+                            return
+                        }
+                    }
+
                     val openChat = Intent(this@WakeWordService, AssistantActivity::class.java).apply {
                         putExtra(EXTRA_WAKE_WORD, true)
+                        if (command.isNotBlank()) putExtra(EXTRA_WAKE_WORD_COMMAND, command)
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     }
                     val opened = runCatching { startActivity(openChat) }.isSuccess
                     updateNotification(
-                        if (opened) "Lino activado. Abriendo el chat y preparando el micrófono."
+                        if (opened) "Lino activado. Abriendo el chat."
                         else "Lino detectado. Toque para abrir el chat de voz."
                     )
                     return
@@ -148,6 +160,7 @@ class WakeWordService : Service() {
         const val ACTION_START = "com.blkdot.linohud.action.START_WAKE_WORD"
         const val ACTION_STOP = "com.blkdot.linohud.action.STOP_WAKE_WORD"
         const val EXTRA_WAKE_WORD = "lino_wake_word_detected"
+        const val EXTRA_WAKE_WORD_COMMAND = "lino_wake_word_command"
         private const val NOTIFICATION_ID = 7104
     }
 }

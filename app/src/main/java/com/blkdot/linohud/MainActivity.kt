@@ -1,5 +1,6 @@
 package com.blkdot.linohud
 
+import android.Manifest
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.ActivityNotFoundException
@@ -7,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Process
+import android.os.Build
 import android.provider.Settings
 import java.util.Calendar
 import androidx.activity.ComponentActivity
@@ -42,12 +44,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Background = Color(0xFF080D16)
-private val Panel = Color(0xFF111B2A)
-private val Accent = Color(0xFF42C8F5)
-private val Muted = Color(0xFF91A4B8)
-private val PrimaryText = Color(0xFFEAF4FC)
-private val FavoriteColor = Color(0xFFFFD166)
+private val Background = Color(0xFF07131A)
+private val Panel = Color(0xFF102B33)
+private val Accent = Color(0xFF55E6D0)
+private val Muted = Color(0xFF92B8BD)
+private val PrimaryText = Color(0xFFE8FFFF)
+private val FavoriteColor = Color(0xFFF6D36B)
 
 private data class AppEntry(
     val label: String,
@@ -67,10 +69,12 @@ class MainActivity : ComponentActivity() {
     private val favoritePackages = mutableStateOf<Set<String>>(emptySet())
     private val hasUsageAccess = mutableStateOf(false)
     private val greeting = mutableStateOf(currentGreeting())
+    private val wakeListening = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         refreshApps()
+        wakeListening.value = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE).getBoolean("wake_word_enabled", false)
         greeting.value = currentGreeting()
         setContent {
             MaterialTheme {
@@ -79,10 +83,13 @@ class MainActivity : ComponentActivity() {
                     favorites = favoritePackages.value,
                     hasUsageAccess = hasUsageAccess.value,
                     greeting = greeting.value,
+                    wakeListening = wakeListening.value,
                     onOpenApp = ::openApp,
                     onToggleFavorite = ::toggleFavorite,
                     onRequestUsageAccess = ::openUsageAccessSettings,
-                    onEmergencyExit = ::openHomeSettings
+                    onEmergencyExit = ::openHomeSettings,
+                    onToggleWakeWord = ::toggleWakeWord,
+                    onOpenAssistant = { startActivity(Intent(this, AssistantActivity::class.java)) }
                 )
             }
         }
@@ -150,6 +157,36 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(launchIntent) }
     }
 
+    private fun toggleWakeWord() {
+        val prefs = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE)
+        if (wakeListening.value) {
+            startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
+            wakeListening.value = false
+            prefs.edit().putBoolean("wake_word_enabled", false).apply()
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7105)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7106)
+        }
+        try {
+            val serviceIntent = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent) else startService(serviceIntent)
+            wakeListening.value = true
+            prefs.edit().putBoolean("wake_word_enabled", true).apply()
+        } catch (_: Exception) {
+            wakeListening.value = false
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7105 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) toggleWakeWord()
+    }
+
     private fun openUsageAccessSettings() {
         try {
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
@@ -173,10 +210,13 @@ private fun LinoHudScreen(
     favorites: Set<String>,
     hasUsageAccess: Boolean,
     greeting: String,
+    wakeListening: Boolean,
     onOpenApp: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onRequestUsageAccess: () -> Unit,
-    onEmergencyExit: () -> Unit
+    onEmergencyExit: () -> Unit,
+    onToggleWakeWord: () -> Unit,
+    onOpenAssistant: () -> Unit
 ) {
     val selectedSection = remember { mutableStateOf(AppSection.FAVORITES) }
     val favoriteApps = apps.filter { it.packageName in favorites }
@@ -209,14 +249,14 @@ private fun LinoHudScreen(
                         letterSpacing = 5.sp
                     )
                     Text(
-                        text = "PERSONAL HUD",
+                        text = "AMBIENT INTERFACE",
                         color = Accent,
                         fontSize = 10.sp,
                         letterSpacing = 2.sp
                     )
                 }
                 Text(
-                    text = "SYSTEM ONLINE",
+                    text = "AURORA LINK · ACTIVE",
                     color = Accent,
                     fontSize = 10.sp,
                     letterSpacing = 1.sp
@@ -230,7 +270,7 @@ private fun LinoHudScreen(
                     containerColor = Color(0xFF26394B),
                     contentColor = PrimaryText
                 ),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(22.dp)
             ) {
                 Text(
                     text = "SALIR DE LINO  ·  AJUSTES DE INICIO",
@@ -240,7 +280,21 @@ private fun LinoHudScreen(
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Button(
+                onClick = onToggleWakeWord,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (wakeListening) Color(0xFF31513F) else Panel,
+                    contentColor = PrimaryText
+                )
+            ) {
+                Text(if (wakeListening) "DESACTIVAR ACTIVACIÓN «LINO»" else "ACTIVAR PALABRA DE DESPERTAR «LINO»")
+            }
+
+            Column(
+                modifier = Modifier.clickable(onClick = onOpenAssistant),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
                 Text(
                     text = "ASISTENTE PERSONAL",
                     color = Muted,
@@ -271,7 +325,7 @@ private fun LinoHudScreen(
                             .weight(1f)
                             .background(
                                 if (selected) Color(0xFF17364A) else Panel,
-                                RoundedCornerShape(10.dp)
+                                RoundedCornerShape(20.dp)
                             )
                             .clickable { selectedSection.value = section }
                             .padding(vertical = 12.dp),
@@ -325,7 +379,7 @@ private fun LinoHudScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Panel, RoundedCornerShape(14.dp))
+                        .background(Panel, RoundedCornerShape(22.dp))
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -343,7 +397,7 @@ private fun LinoHudScreen(
                     Button(
                         onClick = onRequestUsageAccess,
                         colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(20.dp)
                     ) {
                         Text("ACTIVAR ESTADÍSTICAS", color = Background, fontSize = 11.sp)
                     }
@@ -397,7 +451,7 @@ private fun AppRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Panel, RoundedCornerShape(13.dp))
+            .background(Panel, RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
             .padding(start = 15.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -405,7 +459,7 @@ private fun AppRow(
         Surface(
             modifier = Modifier.size(38.dp),
             color = Color(0xFF1B3448),
-            shape = RoundedCornerShape(11.dp)
+            shape = RoundedCornerShape(20.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(

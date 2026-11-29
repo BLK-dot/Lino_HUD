@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
     onEmergencyExit=::openHomeSettings,onToggleWakeWord=::toggleWakeWord,
     onSelectTheme={ i-> val safe=i.coerceIn(0,HudPalettes.lastIndex); hudIndex.value=safe; prefs.edit().putInt("hud_theme_index",safe).apply() },
     onToggleBrand={ val next=!showBrand.value; showBrand.value=next; prefs.edit().putBoolean("show_brand_name",next).apply() },
-    onOpenAssistant={ startActivity(Intent(this,AssistantActivity::class.java)) },
+    onOpenAssistant={ startActivity(Intent(this,AssistantActivity::class.java).putExtra(AssistantActivity.EXTRA_START_VOICE_CAPTURE,true)) },
     onOpenSystem={ startActivity(Intent(Settings.ACTION_SETTINGS)) }
    )
   } }

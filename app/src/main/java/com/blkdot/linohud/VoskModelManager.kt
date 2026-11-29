@@ -1,7 +1,7 @@
 package com.blkdot.linohud
 
 import android.content.Context
-import com.alphacephei.vosk.Model
+import org.vosk.Model
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

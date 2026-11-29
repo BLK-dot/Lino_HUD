@@ -159,12 +159,12 @@ private fun LinoHudScreen(
      if(themeIndex==4){
       Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(7.dp)){
        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
-        HudAction("◎","Buscar",p,Modifier.weight(1f),{page=HudPage.SEARCH},collapse)
-        HudAction("▦","Apps",p,Modifier.weight(1f),{page=HudPage.APPS},collapse)
+        HudAction("◎","Buscar",p,Modifier.weight(1f),collapse){page=HudPage.SEARCH}
+        HudAction("▦","Apps",p,Modifier.weight(1f),collapse){page=HudPage.APPS}
        }
        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
-        HudAction("⚙","Sistema",p,Modifier.weight(1f),onOpenSystem,collapse)
-        HudAction("☷","Ajustes",p,Modifier.weight(1f),{page=HudPage.SETTINGS},collapse)
+        HudAction("⚙","Sistema",p,Modifier.weight(1f),collapse,onOpenSystem)
+        HudAction("☷","Ajustes",p,Modifier.weight(1f),collapse){page=HudPage.SETTINGS}
        }
       }
      } else {
@@ -177,7 +177,7 @@ private fun LinoHudScreen(
      }
      Spacer(Modifier.height((8f-4f*collapse).dp))
      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-      HudAction("◷","Historial",p,Modifier.weight(1f),{page=HudPage.HISTORY},collapse)
+      HudAction("◷","Historial",p,Modifier.weight(1f),collapse){page=HudPage.HISTORY}
       Spacer(Modifier.weight(3f))
      }
      Spacer(Modifier.height((18f-8f*collapse).dp))

@@ -12,6 +12,10 @@ import android.widget.ImageView
 import android.os.Build
 import android.provider.Settings
 import java.util.Calendar
+import java.util.Date
+import java.text.SimpleDateFormat
+import java.util.Locale
+import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.RepeatMode
@@ -21,6 +25,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -145,7 +150,7 @@ private fun LinoHudScreen(
    if(page==HudPage.HOME){
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(homeScrollState),horizontalAlignment=Alignment.CenterHorizontally){
      Spacer(Modifier.height(12.dp))
-     LinoMark(p,112.dp)
+     DigitalHudClock(p, themeIndex)
      Spacer(Modifier.height(8.dp))
      if(showBrand) Row(verticalAlignment=Alignment.CenterVertically){Text("Lino ",color=Color(p.primaryText),fontSize=30.sp,fontWeight=FontWeight.Bold);Text("HUD",color=Color(p.accent),fontSize=30.sp,fontWeight=FontWeight.Bold)}
      Text(p.tagline,color=Color(p.primaryText),fontSize=12.sp)
@@ -226,6 +231,47 @@ private fun LinoHudScreen(
     }
     Text("☰",Modifier.align(Alignment.CenterEnd).clickable{page=HudPage.SETTINGS}.padding(8.dp),color=Color(p.primaryText),fontSize=22.sp)
    }
+   }
+  }
+ }
+}
+
+@Composable
+private fun DigitalHudClock(p: HudPalette, themeIndex: Int) {
+ var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+ LaunchedEffect(Unit) {
+  while (true) {
+   now = System.currentTimeMillis()
+   delay(1000)
+  }
+ }
+ val time = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)) }
+ val date = remember(now) { SimpleDateFormat("EEEE · dd MMM", Locale("es", "ES")).format(Date(now)).uppercase(Locale("es", "ES")) }
+ val seconds = remember(now) { SimpleDateFormat("ss", Locale.getDefault()).format(Date(now)) }
+ val shape = RoundedCornerShape(if (themeIndex == 2) 4.dp else 12.dp)
+ val label = when (themeIndex) {
+  0 -> "SYSTEM TIME  /  LOCAL"
+  1 -> "AURORA CHRONO LINK"
+  2 -> "SYS.CLOCK // " + seconds
+  3 -> "HORA LOCAL"
+  else -> "ORBITAL TIME SYNC"
+ }
+ Box(
+  Modifier.width(250.dp).height(76.dp).clip(shape)
+   .background(Color(p.panel).copy(alpha = if (themeIndex == 1) .88f else 1f))
+   .border(if (themeIndex == 2) 1.5.dp else 1.dp, Color(p.accent).copy(alpha = .75f), shape)
+   .padding(horizontal = 16.dp, vertical = 7.dp),
+  contentAlignment = Alignment.Center
+ ) {
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+   Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+    Text(label, color = Color(p.accent), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
+    Text(time, color = Color(p.primaryText), fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = if (themeIndex == 2) 2.sp else 1.sp)
+   }
+   Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(date, color = Color(p.muted), fontSize = 8.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    Text(when(themeIndex) { 0 -> "● READY"; 1 -> "◇ SYNC"; 2 -> "ONLINE"; 3 -> "TODAY"; else -> "✦ ORBIT" },
+     color = Color(p.accent), fontSize = 9.sp, fontWeight = FontWeight.Bold)
    }
   }
  }

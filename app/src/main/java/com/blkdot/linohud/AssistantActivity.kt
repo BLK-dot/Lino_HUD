@@ -48,9 +48,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import com.alphacephei.vosk.Recognizer
-import com.alphacephei.vosk.android.RecognitionListener as VoskRecognitionListener
-import com.alphacephei.vosk.android.SpeechService
+import org.vosk.Recognizer
+import org.vosk.android.RecognitionListener as VoskRecognitionListener
+import org.vosk.android.SpeechService
 import org.json.JSONObject
 
 private val AssistantBackground = Color(0xFF080D16)

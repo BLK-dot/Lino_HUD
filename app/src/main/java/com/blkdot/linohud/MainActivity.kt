@@ -161,7 +161,6 @@ private fun LinoHudScreen(
     }
     if(themeIndex==2){
      Spacer(Modifier.height(8.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-      HudAction("★","Favoritos",p,Modifier.weight(1f)){page=HudPage.FAVORITES}
       HudAction("◷","Historial",p,Modifier.weight(1f)){page=HudPage.HISTORY}
       HudAction("☷","Ajustes",p,Modifier.weight(1f)){page=HudPage.SETTINGS}
      }

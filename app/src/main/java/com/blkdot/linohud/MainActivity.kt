@@ -44,12 +44,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Background = Color(0xFF080D16)
-private val Panel = Color(0xFF111B2A)
-private val Accent = Color(0xFF42C8F5)
-private val Muted = Color(0xFF91A4B8)
-private val PrimaryText = Color(0xFFEAF4FC)
-private val FavoriteColor = Color(0xFFFFD166)
+private data class HudPalette(val name: String, val background: Long, val panel: Long, val accent: Long, val muted: Long, val primaryText: Long, val favorite: Long, val cornerDp: Int, val tagline: String)
+private val HudPalettes = listOf(
+    HudPalette("OBSIDIAN", 0xFF0B0B0D, 0xFF171719, 0xFFB8F36B, 0xFF9A9AA2, 0xFFF3F3EF, 0xFFF5C96A, 8, "QUIET MODE · READY"),
+    HudPalette("AURORA", 0xFF07131A, 0xFF102B33, 0xFF55E6D0, 0xFF92B8BD, 0xFFE8FFFF, 0xFFF6D36B, 22, "AURORA LINK · ACTIVE"),
+    HudPalette("CYBERDECK", 0xFF030806, 0xFF09150F, 0xFF54FF8A, 0xFF77A58A, 0xFFD8FFE5, 0xFFD6FF65, 4, "CORE ONLINE // 01"),
+    HudPalette("SOLAR", 0xFFF2EFE7, 0xFFFFFFFF, 0xFFB95F32, 0xFF756E64, 0xFF24231F, 0xFFD99A36, 12, "YOUR DAY, IN ORDER"),
+    HudPalette("ORBIT", 0xFF0A0618, 0xFF17102A, 0xFFC18CFF, 0xFFA99BC4, 0xFFF4EDFF, 0xFFFF75C8, 24, "ORBITAL SYSTEM · ONLINE")
+)
 
 private data class AppEntry(
     val label: String,
@@ -70,11 +72,16 @@ class MainActivity : ComponentActivity() {
     private val hasUsageAccess = mutableStateOf(false)
     private val greeting = mutableStateOf(currentGreeting())
     private val wakeListening = mutableStateOf(false)
+    private val hudIndex = mutableStateOf(0)
+    private val showBrand = mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         refreshApps()
-        wakeListening.value = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE).getBoolean("wake_word_enabled", false)
+        val preferences = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE)
+        wakeListening.value = preferences.getBoolean("wake_word_enabled", false)
+        hudIndex.value = preferences.getInt("hud_theme_index", 0).coerceIn(0, HudPalettes.lastIndex)
+        showBrand.value = preferences.getBoolean("show_brand_name", true)
         greeting.value = currentGreeting()
         setContent {
             MaterialTheme {

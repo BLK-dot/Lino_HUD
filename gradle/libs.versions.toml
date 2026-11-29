@@ -8,6 +8,7 @@ composeBom = "2025.10.00"
 litertLm = "0.18.1"
 coroutines = "1.10.2"
 jsoup = "1.18.3"
+vosk = "0.3.75"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }

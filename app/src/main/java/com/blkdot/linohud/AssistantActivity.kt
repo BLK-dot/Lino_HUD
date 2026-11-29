@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -525,6 +528,29 @@ class AssistantActivity : ComponentActivity() {
 }
 
 @Composable
+private fun AssistantLinoAvatar(palette: AssistantPalette) {
+    Canvas(Modifier.height(58.dp).width(58.dp)) {
+        val accent = palette.accent
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        drawCircle(accent.copy(alpha = 0.12f), radius = size.minDimension * 0.48f)
+        drawCircle(accent, radius = size.minDimension * 0.43f, style = Stroke(width = 2.5.dp.toPx()))
+        val face = Path().apply {
+            moveTo(cx, cy - size.height * 0.28f)
+            lineTo(cx + size.width * 0.25f, cy - size.height * 0.13f)
+            lineTo(cx + size.width * 0.25f, cy + size.height * 0.16f)
+            lineTo(cx, cy + size.height * 0.29f)
+            lineTo(cx - size.width * 0.25f, cy + size.height * 0.16f)
+            lineTo(cx - size.width * 0.25f, cy - size.height * 0.13f)
+            close()
+        }
+        drawPath(face, palette.background, style = Stroke(width = 2.5.dp.toPx()))
+        drawCircle(accent, radius = size.minDimension * 0.05f, center = androidx.compose.ui.geometry.Offset(cx - size.width * 0.105f, cy))
+        drawCircle(accent, radius = size.minDimension * 0.05f, center = androidx.compose.ui.geometry.Offset(cx + size.width * 0.105f, cy))
+    }
+}
+
+@Composable
 private fun AssistantConversationScreen(
     palette: AssistantPalette,
     showBrand: Boolean,
@@ -560,13 +586,16 @@ private fun AssistantConversationScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (showBrand) {
-                        Text(if (palette.name == "CYBERDECK") "LINO // CORE" else "LINO", color = assistantText, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
-                    } else {
-                        Text("ASISTENTE", color = assistantText, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AssistantLinoAvatar(palette)
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (showBrand) {
+                            Text(if (palette.name == "CYBERDECK") "LINO // CORE" else "LINO", color = assistantText, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
+                        } else {
+                            Text("ASISTENTE", color = assistantText, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                        }
+                        Text(palette.tagline, color = assistantAccent, fontSize = 10.sp, letterSpacing = 2.sp)
                     }
-                    Text(palette.tagline, color = assistantAccent, fontSize = 10.sp, letterSpacing = 2.sp)
                 }
                 Button(
                     onClick = onBack,

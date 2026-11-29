@@ -159,17 +159,16 @@ private fun LinoHudScreen(
      if(themeIndex==4){
       Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(7.dp)){
        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
-        HudAction("◎","Buscar",p,Modifier.weight(1f),collapse){page=HudPage.SEARCH}
         HudAction("▦","Apps",p,Modifier.weight(1f),collapse){page=HudPage.APPS}
+        HudAction("⚙","Sistema",p,Modifier.weight(1f),collapse,onOpenSystem)
        }
        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
-        HudAction("⚙","Sistema",p,Modifier.weight(1f),collapse,onOpenSystem)
         HudAction("☷","Ajustes",p,Modifier.weight(1f),collapse){page=HudPage.SETTINGS}
+        Spacer(Modifier.weight(1f))
        }
       }
      } else {
       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-       HudAction("◎","Buscar",p,Modifier.weight(1f),collapse){page=HudPage.SEARCH}
        HudAction("▦","Apps",p,Modifier.weight(1f),collapse){page=HudPage.APPS}
        HudAction("⚙","Sistema",p,Modifier.weight(1f),collapse,onOpenSystem)
        HudAction("☷","Ajustes",p,Modifier.weight(1f),collapse){page=HudPage.SETTINGS}
@@ -183,11 +182,12 @@ private fun LinoHudScreen(
      Spacer(Modifier.height((18f-8f*collapse).dp))
      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
       Text("FAVORITAS",color=Color(p.accent),fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
-      BasicTextField(value=favoriteSearch,onValueChange={favoriteSearch=it},modifier=Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Color(p.panel)).padding(horizontal=11.dp,vertical=9.dp),singleLine=true,textStyle=androidx.compose.ui.text.TextStyle(color=Color(p.primaryText),fontSize=12.sp),decorationBox={inner->
-       Row(verticalAlignment=Alignment.CenterVertically){Text("⌕",color=Color(p.accent),fontSize=18.sp);Spacer(Modifier.width(6.dp));inner()}
+      BasicTextField(value=favoriteSearch,onValueChange={favoriteSearch=it},modifier=Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(10.dp)).background(Color(p.panel)).padding(horizontal=9.dp),singleLine=true,textStyle=androidx.compose.ui.text.TextStyle(color=Color(p.primaryText),fontSize=11.sp),decorationBox={inner->
+       Row(verticalAlignment=Alignment.CenterVertically){Text("⌕",color=Color(p.accent),fontSize=16.sp);Spacer(Modifier.width(5.dp));inner()}
       })
       Text(if(favoritesByUsage)"USO ↓" else "A–Z",Modifier.clip(RoundedCornerShape(8.dp)).background(Color(p.panel)).clickable{onToggleFavoriteSort()}.padding(horizontal=9.dp,vertical=8.dp),color=Color(p.primaryText),fontSize=9.sp)
      }
+     Spacer(Modifier.height(5.dp))
      val visibleFavorites=if(favoriteSearch.isBlank())favApps else apps.filter{it.label.contains(favoriteSearch,true)}.sortedBy{it.label.lowercase()}
      if(visibleFavorites.isEmpty()){
       Text(if(favoriteSearch.isBlank())"Añada aplicaciones con ☆ desde Apps para tenerlas aquí." else "No se encontraron aplicaciones.",color=Color(p.muted),fontSize=11.sp,modifier=Modifier.fillMaxWidth().padding(vertical=10.dp))

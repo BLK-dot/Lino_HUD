@@ -125,7 +125,6 @@ private fun LinoHudScreen(
  var search by remember{mutableStateOf("")}
  var favoriteSearch by remember{mutableStateOf("")}
  val homeScrollState= rememberScrollState()
- val collapse by remember { derivedStateOf { (homeScrollState.value / 190f).coerceIn(0f,1f) } }
  val favApps=apps.filter{it.packageName in favorites}.let { list ->
   if(favoritesByUsage) list.sortedWith(compareByDescending<AppEntry>{it.usageMillis}.thenBy{it.label.lowercase()})
   else list.sortedBy{it.label.lowercase()}
@@ -143,43 +142,25 @@ private fun LinoHudScreen(
    }
    if(page==HudPage.HOME){
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(homeScrollState),horizontalAlignment=Alignment.CenterHorizontally){
-     val markSize=(112f-72f*collapse).dp
-     Spacer(Modifier.height((12f-7f*collapse).dp))
-     LinoMark(p,markSize)
-     Spacer(Modifier.height((8f-5f*collapse).dp))
-     if(showBrand) Row(verticalAlignment=Alignment.CenterVertically){Text("Lino ",color=Color(p.primaryText),fontSize=(30f-10f*collapse).sp,fontWeight=FontWeight.Bold);Text("HUD",color=Color(p.accent),fontSize=(30f-10f*collapse).sp,fontWeight=FontWeight.Bold)}
-     Text(p.tagline,color=Color(p.primaryText),fontSize=(12f-3f*collapse).sp)
-     Spacer(Modifier.height((20f-12f*collapse).dp))
-     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).padding((16f-7f*collapse).dp),verticalAlignment=Alignment.CenterVertically){
-      Box(Modifier.width(4.dp).height((48f-18f*collapse).dp).background(Color(p.accent),CircleShape))
+     Spacer(Modifier.height(12.dp))
+     LinoMark(p,112.dp)
+     Spacer(Modifier.height(8.dp))
+     if(showBrand) Row(verticalAlignment=Alignment.CenterVertically){Text("Lino ",color=Color(p.primaryText),fontSize=30.sp,fontWeight=FontWeight.Bold);Text("HUD",color=Color(p.accent),fontSize=30.sp,fontWeight=FontWeight.Bold)}
+     Text(p.tagline,color=Color(p.primaryText),fontSize=12.sp)
+     Spacer(Modifier.height(20.dp))
+     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+      Box(Modifier.width(4.dp).height(48.dp).background(Color(p.accent),CircleShape))
       Spacer(Modifier.width(12.dp))
-      Text("$greeting.\n¿En qué puedo ayudarle?",color=Color(p.primaryText),fontSize=(15f-3f*collapse).sp)
+      Text("$greeting.\\n¿En qué puedo ayudarle?",color=Color(p.primaryText),fontSize=15.sp)
      }
-     Spacer(Modifier.height((24f-14f*collapse).dp))
-     if(themeIndex==4){
-      Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(7.dp)){
-       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
-        HudAction("▦","Apps",p,Modifier.weight(1f),collapse){page=HudPage.APPS}
-        HudAction("⚙","Sistema",p,Modifier.weight(1f),collapse,onOpenSystem)
-       }
-       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
-        HudAction("☷","Ajustes",p,Modifier.weight(1f),collapse){page=HudPage.SETTINGS}
-        Spacer(Modifier.weight(1f))
-       }
-      }
-     } else {
-      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-       HudAction("▦","Apps",p,Modifier.weight(1f),collapse){page=HudPage.APPS}
-       HudAction("⚙","Sistema",p,Modifier.weight(1f),collapse,onOpenSystem)
-       HudAction("☷","Ajustes",p,Modifier.weight(1f),collapse){page=HudPage.SETTINGS}
-      }
+     Spacer(Modifier.height(20.dp))
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+      HudAction("▦","Apps",p,Modifier.weight(1f)){page=HudPage.APPS}
+      HudAction("⚙","Sistema",p,Modifier.weight(1f),onClick=onOpenSystem)
+      HudAction("☷","Ajustes",p,Modifier.weight(1f)){page=HudPage.SETTINGS}
+      HudAction("◷","Historial",p,Modifier.weight(1f)){page=HudPage.HISTORY}
      }
-     Spacer(Modifier.height((8f-4f*collapse).dp))
-     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-      HudAction("◷","Historial",p,Modifier.weight(1f),collapse){page=HudPage.HISTORY}
-      Spacer(Modifier.weight(3f))
-     }
-     Spacer(Modifier.height((18f-8f*collapse).dp))
+     Spacer(Modifier.height(18.dp))
      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
       Text("FAVORITAS",color=Color(p.accent),fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
       BasicTextField(value=favoriteSearch,onValueChange={favoriteSearch=it},modifier=Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(10.dp)).background(Color(p.panel)).padding(horizontal=9.dp),singleLine=true,textStyle=androidx.compose.ui.text.TextStyle(color=Color(p.primaryText),fontSize=11.sp),decorationBox={inner->
@@ -194,8 +175,8 @@ private fun LinoHudScreen(
      } else {
       Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
        visibleFavorites.forEach{app->
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).clickable{onOpenApp(app.packageName)}.padding(horizontal=12.dp,vertical=(9f+5f*collapse).dp),verticalAlignment=Alignment.CenterVertically){
-         if(collapse>.18f||favoriteSearch.isNotBlank()){AppIcon(app.packageName,Modifier.size(32.dp));Spacer(Modifier.width(10.dp))}
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).clickable{onOpenApp(app.packageName)}.padding(horizontal=12.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
+         AppIcon(app.packageName,Modifier.size(32.dp));Spacer(Modifier.width(10.dp))
          Text(app.label,color=Color(p.primaryText),fontSize=13.sp,modifier=Modifier.weight(1f))
          if(favoriteSearch.isBlank()&&favoritesByUsage&&hasUsageAccess)Text(formatUsage(app.usageMillis),color=Color(p.muted),fontSize=9.sp)
          Text(if(app.packageName in favorites)"★" else "☆",Modifier.clickable{onToggleFavorite(app.packageName)}.padding(start=10.dp),color=Color(p.favorite),fontSize=17.sp)
@@ -234,7 +215,6 @@ private fun LinoHudScreen(
      }
     }
    }
-   if(page!=HudPage.HOME) Spacer(Modifier.weight(1f))
    Row(Modifier.fillMaxWidth().padding(bottom=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
     Spacer(Modifier.weight(1f))
     Box(Modifier.size(92.dp).clip(CircleShape).background(Color(p.panel)).clickable{onOpenAssistant()},contentAlignment=Alignment.Center){
@@ -276,11 +256,11 @@ private fun LinoMark(p:HudPalette,iconSize: androidx.compose.ui.unit.Dp=112.dp){
  }
 }
 @Composable
-private fun HudAction(icon:String,label:String,p:HudPalette,modifier:Modifier=Modifier,compact:Float=0f,onClick:()->Unit){
- Column(modifier.clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).clickable(onClick=onClick).padding(vertical=(13f-6f*compact).dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
-  Text(icon,color=Color(p.accent),fontSize=(24f-6f*compact).sp);Text(label,color=Color(p.primaryText),fontSize=(10f-2f*compact).sp)
+private fun HudAction(icon:String,label:String,p:HudPalette,modifier:Modifier=Modifier,onClick:()->Unit){
+  Column(modifier.clip(RoundedCornerShape(p.cornerDp.dp)).background(Color(p.panel)).clickable(onClick=onClick).padding(vertical=11.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
+   Text(icon,color=Color(p.accent),fontSize=22.sp);Text(label,color=Color(p.primaryText),fontSize=9.sp,maxLines=1)
+  }
  }
-}
 
 @Composable
 private fun AppIcon(packageName:String,modifier:Modifier=Modifier){

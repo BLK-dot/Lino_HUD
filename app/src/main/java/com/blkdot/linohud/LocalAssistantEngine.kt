@@ -6,6 +6,8 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.RepetitionPenaltyConfig
+import com.google.ai.edge.litertlm.NoRepeatNgramConfig
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runBlocking
@@ -100,7 +102,20 @@ class LocalAssistantEngine(
         val activeConversation = checkNotNull(conversation) {
             "El motor local de Lino todavía no está preparado."
         }
-        activeConversation.sendMessageAsync(prompt).collect { message ->
+        activeConversation.sendMessageAsync(
+            prompt,
+            repetitionPenaltyConfig = RepetitionPenaltyConfig(
+                repetitionPenalty = 1.12f,
+                presencePenalty = 0.10f,
+                frequencyPenalty = 0.10f,
+                windowSize = 128
+            ),
+            noRepeatNgramConfig = NoRepeatNgramConfig(
+                noRepeatNgramSize = 4,
+                windowSize = 128
+            ),
+            maxOutputToken = 256
+        ).collect { message ->
             onText(message.toString())
         }
     }

@@ -27,6 +27,7 @@ class WakeWordService : Service() {
     private var serviceStopping = false
     private var usingOnDeviceRecognizer = true
     private var consecutiveErrors = 0
+    private var recognitionHandled = false
     private val handler = Handler(Looper.getMainLooper())
     private var restartRunnable: Runnable? = null
     private val channelId = "lino_wake_word"
@@ -64,6 +65,7 @@ class WakeWordService : Service() {
     private fun startRecognition() {
         if (recognitionActive) return
         recognitionActive = true
+        recognitionHandled = false
         recognizer?.destroy()
         recognizer = try {
             if (usingOnDeviceRecognizer &&
@@ -102,47 +104,64 @@ class WakeWordService : Service() {
                 recognitionActive = false
                 consecutiveErrors = 0
                 val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()?.lowercase().orEmpty()
-                val wakeMatch = Regex("\\blino\\b", RegexOption.IGNORE_CASE).find(heard)
-                if (wakeMatch != null) {
-                    val command = heard.substring(wakeMatch.range.last + 1)
-                        .trim().trimStart(',', '.', '!', '?', ':', ';').trim()
-                    stopRecognitionOnly()
-
-                    if (command.isNotBlank()) {
-                        val systemResult = SystemCommandRouter.execute(this@WakeWordService, command)
-                        if (systemResult != null) {
-                            updateNotification(systemResult)
-                            scheduleRestart(null, 450L)
-                            return
-                        }
-                    }
-
-                    val openChat = Intent(this@WakeWordService, AssistantActivity::class.java).apply {
-                        putExtra(EXTRA_WAKE_WORD, true)
-                        if (command.isNotBlank()) putExtra(EXTRA_WAKE_WORD_COMMAND, command)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    }
-                    val opened = runCatching { startActivity(openChat) }.isSuccess
-                    updateNotification(
-                        if (opened) "Lino activado. Abriendo el chat."
-                        else "Lino detectado. Toque para abrir el chat de voz."
-                    )
-                    return
+                    ?.firstOrNull().orEmpty()
+                if (!handleRecognizedText(heard)) {
+                    scheduleRestart(null, 350L)
                 }
-                scheduleRestart(null, 350L)
             }
-            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onPartialResults(partialResults: Bundle?) {
+                val heard = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull().orEmpty()
+                handleRecognizedText(heard)
+            }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
         val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         }
         runCatching { recognizer?.startListening(request) }
             .onFailure { scheduleRestart(null, 1000L) }
+    }
+
+
+    /**
+     * Handles both partial and final hypotheses. Returns true once the wake word
+     * has been consumed, preventing duplicate launches from later callbacks.
+     */
+    private fun handleRecognizedText(rawText: String): Boolean {
+        if (recognitionHandled || serviceStopping) return recognitionHandled
+        val heard = rawText.lowercase()
+        val wakeMatch = Regex("\\blino\\b", RegexOption.IGNORE_CASE).find(heard)
+            ?: return false
+
+        recognitionHandled = true
+        val command = heard.substring(wakeMatch.range.last + 1)
+            .trim().trimStart(',', '.', '!', '?', ':', ';').trim()
+        stopRecognitionOnly()
+
+        if (command.isNotBlank()) {
+            val systemResult = SystemCommandRouter.execute(this, command)
+            if (systemResult != null) {
+                updateNotification(systemResult)
+                scheduleRestart(null, 450L)
+                return true
+            }
+        }
+
+        val openChat = Intent(this, AssistantActivity::class.java).apply {
+            putExtra(EXTRA_WAKE_WORD, true)
+            if (command.isNotBlank()) putExtra(EXTRA_WAKE_WORD_COMMAND, command)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        val opened = runCatching { startActivity(openChat) }.isSuccess
+        updateNotification(
+            if (opened) "Lino detectado. Abriendo el chat."
+            else "Lino detectado. Toque para abrir el chat de voz."
+        )
+        return true
     }
 
     private fun scheduleRestart(error: Int?, delayOverride: Long? = null) {

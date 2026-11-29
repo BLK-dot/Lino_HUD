@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -70,6 +71,7 @@ class AssistantActivity : ComponentActivity() {
     private val importProgress = mutableStateOf(0f)
     private val importing = mutableStateOf(false)
     private var engine: LocalAssistantEngine? = null
+    private val modelReadyCallbacks = mutableListOf<() -> Unit>()
     private var speechRecognizer: SpeechRecognizer? = null
     private val webSearch = DuckDuckGoSearch()
 
@@ -109,14 +111,46 @@ class AssistantActivity : ComponentActivity() {
                 )
             }
         }
+        window.decorView.post { handleWakeWordIntent(intent) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        window.decorView.post { handleWakeWordIntent(intent) }
+    }
+
+    override fun onStop() {
+        stopVoiceCapture()
+        armWakeWordListener()
+        super.onStop()
+    }
+
+    private fun handleWakeWordIntent(source: Intent) {
+        if (!source.getBooleanExtra(WakeWordService.EXTRA_WAKE_WORD, false)) {
+            initializeModel()
+            return
+        }
+        pauseWakeWordListener()
+        val spokenCommand = source.getStringExtra(WakeWordService.EXTRA_WAKE_WORD_COMMAND).orEmpty().trim()
+        initializeModel {
+            if (spokenCommand.isNotBlank()) {
+                draft.value = spokenCommand
+                sendMessage()
+            } else {
+                requestVoiceInput()
+            }
+        }
     }
 
     private fun requestVoiceInput() {
+        pauseWakeWordListener()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceInput()
         else requestAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     private fun startVoiceInput() {
+        if (isFinishing || isDestroyed || busy.value) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { status.value = "El reconocimiento de voz no está disponible."; return }
         speechRecognizer?.destroy()
         speechRecognizer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) SpeechRecognizer.createOnDeviceSpeechRecognizer(this) else SpeechRecognizer.createSpeechRecognizer(this)
@@ -126,10 +160,26 @@ class AssistantActivity : ComponentActivity() {
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() { status.value = "Interpretando la orden…" }
-            override fun onError(error: Int) { status.value = "No se ha podido reconocer la voz (código " + error + ")." }
+            override fun onError(error: Int) {
+                status.value = "No se ha podido reconocer la orden (código $error)."
+                finishVoiceCaptureAndRearm()
+            }
             override fun onResults(results: Bundle?) {
                 val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
-                if (spoken.isBlank()) status.value = "No se ha reconocido ninguna orden." else { draft.value = spoken; sendMessage() }
+                if (spoken.isBlank()) {
+                    status.value = "No se ha reconocido ninguna orden."
+                    finishVoiceCaptureAndRearm()
+                    return
+                }
+                val command = spoken.replace(Regex("^lino[,.!?\\s]*", RegexOption.IGNORE_CASE), "").trim()
+                if (command.isBlank()) {
+                    status.value = "No se ha recibido ninguna orden después de la palabra clave."
+                    finishVoiceCaptureAndRearm()
+                    return
+                }
+                stopVoiceCapture()
+                draft.value = command
+                sendMessage()
             }
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -139,8 +189,49 @@ class AssistantActivity : ComponentActivity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
-        speechRecognizer?.startListening(intent)
+        runCatching { speechRecognizer?.startListening(intent) }
+            .onFailure { status.value = "No se pudo iniciar el micrófono: ${it.message}" }
     }
+
+    private fun stopVoiceCapture() {
+        speechRecognizer?.cancel()
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+    }
+
+    private fun finishVoiceCaptureAndRearm() {
+        stopVoiceCapture()
+        rearmWakeWordListenerDelayed()
+    }
+
+    private fun rearmWakeWordListenerDelayed() {
+        lifecycleScope.launch {
+            delay(400)
+            armWakeWordListener()
+        }
+    }
+
+    private fun pauseWakeWordListener() {
+        val enabled = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE)
+            .getBoolean("wake_word_enabled", false)
+        if (!enabled) return
+        runCatching {
+            startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_PAUSE_LISTENING))
+        }
+    }
+
+    private fun armWakeWordListener() {
+        if (isFinishing || isDestroyed) return
+        val enabled = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE)
+            .getBoolean("wake_word_enabled", false)
+        if (!enabled) return
+        runCatching {
+            val serviceIntent = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+        }
+    }
+
     private fun openModelInfo() {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
             "https://huggingface.co/litert-community/Gemma3-1B-IT"
@@ -206,24 +297,45 @@ class AssistantActivity : ComponentActivity() {
     }
 
     private fun prepareModel() {
-        if (busy.value || importing.value || engineReady.value) return
+        initializeModel()
+    }
+
+    /**
+     * Initializes Gemma once. The optional callback is used by wake-word activation
+     * so speech capture starts only after model initialization has completed.
+     * System commands remain available even if the local model is not installed.
+     */
+    private fun initializeModel(onComplete: (() -> Unit)? = null) {
+        if (engineReady.value) {
+            onComplete?.invoke()
+            return
+        }
+        if (busy.value || importing.value) {
+            if (onComplete != null) modelReadyCallbacks.add(onComplete)
+            return
+        }
         if (!modelFile.isFile) {
-            status.value = "Primero debe importar el archivo del modelo."
+            status.value = "No se ha encontrado Gemma. Podré ejecutar órdenes directas del sistema, pero para conversar debe importar e iniciar el modelo."
+            onComplete?.invoke()
             return
         }
         lifecycleScope.launch {
             busy.value = true
-            status.value = "Cargando Gemma en el dispositivo. La primera carga puede tardar."
+            status.value = "Activación detectada. Preparando Gemma automáticamente…"
             try {
                 val candidate = LocalAssistantEngine(modelFile, cacheDir)
                 candidate.initialize()
                 engine = candidate
                 engineReady.value = true
-                status.value = "Lino está preparado. Gemma funciona en local; las búsquedas web usan DuckDuckGo."
+                status.value = "Gemma está preparado. Ya puede hablar con Lino."
             } catch (error: Exception) {
                 status.value = error.message ?: "No se pudo iniciar el motor local."
             } finally {
                 busy.value = false
+                onComplete?.invoke()
+                val callbacks = modelReadyCallbacks.toList()
+                modelReadyCallbacks.clear()
+                callbacks.forEach { callback -> callback() }
             }
         }
     }
@@ -236,11 +348,13 @@ class AssistantActivity : ComponentActivity() {
             draft.value = ""
             chat.value = chat.value + ChatLine("user", prompt) + ChatLine("assistant", commandResult)
             status.value = "Orden del sistema procesada localmente."
+            rearmWakeWordListenerDelayed()
             return
         }
         val activeEngine = engine
         if (activeEngine == null || !engineReady.value) {
             status.value = "El modelo todavía no está preparado. Impórtelo e inicialice el motor."
+            armWakeWordListener()
             return
         }
 
@@ -282,8 +396,25 @@ class AssistantActivity : ComponentActivity() {
                     "Lino está generando la respuesta…"
                 }
 
+                val generatedText = StringBuilder()
                 activeEngine.sendMessage(modelPrompt) { chunk ->
+                    generatedText.append(chunk)
                     runOnUiThread { appendAssistantText(chunk) }
+                }
+
+                // LiteRT can complete a stream without yielding usable text.
+                // Never leave the user with only a source list in that case.
+                if (sources.isNotEmpty() && generatedText.toString().isBlank()) {
+                    val evidenceFallback = sources.take(3).joinToString("\\n\\n") { result ->
+                        val excerpt = result.snippet.trim().ifBlank { "El resultado no incluye un extracto." }
+                        "• ${result.title}: ${excerpt}"
+                    }
+                    appendAssistantText(
+                        "He encontrado estos resultados, pero el modelo no ha generado una respuesta. " +
+                            "No voy a inventar una conclusión. Esto es lo que muestran los extractos:\\n\\n" +
+                            evidenceFallback
+                    )
+                    status.value = "El modelo no generó texto; se muestran los extractos recuperados."
                 }
 
                 if (sources.isNotEmpty()) {
@@ -298,6 +429,7 @@ class AssistantActivity : ComponentActivity() {
                 status.value = error.message ?: "Se produjo un error al generar la respuesta."
             } finally {
                 busy.value = false
+                rearmWakeWordListenerDelayed()
             }
         }
     }
@@ -314,8 +446,7 @@ class AssistantActivity : ComponentActivity() {
     override fun onDestroy() {
         engine?.let { old -> Thread { old.close() }.start() }
         engine = null
-        speechRecognizer?.destroy()
-        speechRecognizer = null
+        stopVoiceCapture()
         super.onDestroy()
     }
 }

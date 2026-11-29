@@ -2,6 +2,7 @@ package com.blkdot.linohud
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ResolveInfo
 import android.provider.Settings
 import java.text.Normalizer
 import java.util.Locale
@@ -41,17 +42,49 @@ object SystemCommandRouter {
                 return if (accessibility?.showNotifications() == true) "He desplegado las notificaciones." else "Active el servicio de accesibilidad de Lino para desplegar las notificaciones."
             command in setOf("abre ajustes rapidos", "mostrar ajustes rapidos", "panel rapido") ->
                 return if (accessibility?.showQuickSettings() == true) "He desplegado los ajustes rápidos." else "Active el servicio de accesibilidad de Lino para desplegar los ajustes rápidos."
-            command.startsWith("abre ") || command.startsWith("abrir ") || command.startsWith("inicia ") -> {
-                val appName = command.substringAfter(' ').trim()
-                val app = context.packageManager.getInstalledApplications(0).firstOrNull {
-                    normalize(context.packageManager.getApplicationLabel(it).toString()) == appName
-                } ?: return "No he encontrado una aplicación llamada «" + appName + "»."
-                val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                    ?: return "La aplicación encontrada no permite iniciarse desde el launcher."
-                return launch(intent, "He abierto " + context.packageManager.getApplicationLabel(app) + ".")
+            command.startsWith("abre ") || command.startsWith("abrir ") ||
+                command.startsWith("inicia ") || command.startsWith("iniciar ") -> {
+                val appName = extractAppName(command)
+                if (appName.isBlank()) return "Indíqueme qué aplicación desea abrir."
+
+                val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val launchables = context.packageManager.queryIntentActivities(launcherIntent, 0)
+                val matches = launchables.filter { info ->
+                    normalize(info.loadLabel(context.packageManager).toString()) == appName
+                }.ifEmpty {
+                    launchables.filter { info ->
+                        val label = normalize(info.loadLabel(context.packageManager).toString())
+                        label.startsWith(appName) || appName.startsWith(label)
+                    }
+                }
+
+                val distinctMatches = matches.distinctBy { it.activityInfo.packageName }
+                if (distinctMatches.isEmpty()) return "No he encontrado «$appName» entre las aplicaciones que se pueden abrir."
+                if (distinctMatches.size > 1) {
+                    val names = distinctMatches.take(3).joinToString(", ") {
+                        it.loadLabel(context.packageManager).toString()
+                    }
+                    return "He encontrado varias aplicaciones similares: $names. Dígame cuál desea abrir."
+                }
+
+                val selected = distinctMatches.first()
+                val intent = context.packageManager.getLaunchIntentForPackage(selected.activityInfo.packageName)
+                    ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(
+                        selected.activityInfo.packageName, selected.activityInfo.name
+                    )
+                return launch(intent, "Abriendo " + selected.loadLabel(context.packageManager) + ".")
             }
         }
         return null
+    }
+
+    private fun extractAppName(command: String): String {
+        var name = command
+            .replaceFirst(Regex("^(abre|abrir|inicia|iniciar)\\s+"), "")
+            .replaceFirst(Regex("^(la\\s+)?(aplicacion|app)\\s+(de\\s+)?"), "")
+            .replace(Regex("\\s+(por favor|please)$"), "")
+            .trim()
+        return name
     }
 
     private fun normalize(value: String): String = Normalizer.normalize(

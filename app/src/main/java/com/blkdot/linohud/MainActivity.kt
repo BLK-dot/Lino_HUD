@@ -1,5 +1,6 @@
 package com.blkdot.linohud
 
+import android.Manifest
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.ActivityNotFoundException
@@ -7,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Process
+import android.os.Build
 import android.provider.Settings
 import java.util.Calendar
 import androidx.activity.ComponentActivity
@@ -67,10 +69,12 @@ class MainActivity : ComponentActivity() {
     private val favoritePackages = mutableStateOf<Set<String>>(emptySet())
     private val hasUsageAccess = mutableStateOf(false)
     private val greeting = mutableStateOf(currentGreeting())
+    private val wakeListening = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         refreshApps()
+        wakeListening.value = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE).getBoolean("wake_word_enabled", false)
         greeting.value = currentGreeting()
         setContent {
             MaterialTheme {
@@ -79,10 +83,12 @@ class MainActivity : ComponentActivity() {
                     favorites = favoritePackages.value,
                     hasUsageAccess = hasUsageAccess.value,
                     greeting = greeting.value,
+                    wakeListening = wakeListening.value,
                     onOpenApp = ::openApp,
                     onToggleFavorite = ::toggleFavorite,
                     onRequestUsageAccess = ::openUsageAccessSettings,
                     onEmergencyExit = ::openHomeSettings,
+                    onToggleWakeWord = ::toggleWakeWord,
                     onOpenAssistant = { startActivity(Intent(this, AssistantActivity::class.java)) }
                 )
             }
@@ -151,6 +157,36 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(launchIntent) }
     }
 
+    private fun toggleWakeWord() {
+        val prefs = getSharedPreferences("lino_hud_preferences", MODE_PRIVATE)
+        if (wakeListening.value) {
+            startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
+            wakeListening.value = false
+            prefs.edit().putBoolean("wake_word_enabled", false).apply()
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7105)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7106)
+        }
+        try {
+            val serviceIntent = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent) else startService(serviceIntent)
+            wakeListening.value = true
+            prefs.edit().putBoolean("wake_word_enabled", true).apply()
+        } catch (_: Exception) {
+            wakeListening.value = false
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7105 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) toggleWakeWord()
+    }
+
     private fun openUsageAccessSettings() {
         try {
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
@@ -174,10 +210,12 @@ private fun LinoHudScreen(
     favorites: Set<String>,
     hasUsageAccess: Boolean,
     greeting: String,
+    wakeListening: Boolean,
     onOpenApp: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onRequestUsageAccess: () -> Unit,
     onEmergencyExit: () -> Unit,
+    onToggleWakeWord: () -> Unit,
     onOpenAssistant: () -> Unit
 ) {
     val selectedSection = remember { mutableStateOf(AppSection.FAVORITES) }
@@ -240,6 +278,17 @@ private fun LinoHudScreen(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
+            }
+
+            Button(
+                onClick = onToggleWakeWord,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (wakeListening) Color(0xFF31513F) else Panel,
+                    contentColor = PrimaryText
+                )
+            ) {
+                Text(if (wakeListening) "DESACTIVAR ACTIVACIÓN «LINO»" else "ACTIVAR PALABRA DE DESPERTAR «LINO»")
             }
 
             Column(

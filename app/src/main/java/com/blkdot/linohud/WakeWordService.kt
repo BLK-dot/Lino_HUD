@@ -83,8 +83,8 @@ class WakeWordService : Service() {
                 recognitionHandled = false
                 activeService.startListening(object : RecognitionListener {
                     override fun onPartialResult(hypothesis: String?) {
-                        if (hypothesis.isNullOrBlank()) return
-                        handleRecognizedText(readHypothesis(hypothesis, "partial"))
+                        // Wait for the utterance endpoint so "Lino, abre…" is not cut off
+                        // as soon as the partial hypothesis contains only the wake word.
                     }
 
                     override fun onResult(hypothesis: String?) {

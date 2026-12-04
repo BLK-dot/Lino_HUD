@@ -82,7 +82,8 @@ class MainActivity : ComponentActivity() {
                     onOpenApp = ::openApp,
                     onToggleFavorite = ::toggleFavorite,
                     onRequestUsageAccess = ::openUsageAccessSettings,
-                    onEmergencyExit = ::openHomeSettings
+                    onEmergencyExit = ::openHomeSettings,
+                    onOpenAssistant = { startActivity(Intent(this, AssistantActivity::class.java)) }
                 )
             }
         }
@@ -176,7 +177,8 @@ private fun LinoHudScreen(
     onOpenApp: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onRequestUsageAccess: () -> Unit,
-    onEmergencyExit: () -> Unit
+    onEmergencyExit: () -> Unit,
+    onOpenAssistant: () -> Unit
 ) {
     val selectedSection = remember { mutableStateOf(AppSection.FAVORITES) }
     val favoriteApps = apps.filter { it.packageName in favorites }
@@ -240,7 +242,10 @@ private fun LinoHudScreen(
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(
+                modifier = Modifier.clickable(onClick = onOpenAssistant),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
                 Text(
                     text = "ASISTENTE PERSONAL",
                     color = Muted,

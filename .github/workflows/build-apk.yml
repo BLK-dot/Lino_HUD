@@ -1,7 +1,10 @@
 name: Build Lino HUD APK
+# Rebuild after Kotlin compilerOptions migration
 
 on:
   push:
+    branches: [ "main", "feature/assistant-foundation" ]
+  pull_request:
     branches: [ "main" ]
   pull_request:
     branches: [ "main", "feature/vosk-offline-voice" ]
